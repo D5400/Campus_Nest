@@ -7,7 +7,8 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
-    "check": "node --check src/server.js && node --check src/routes/api.js && node --check src/services/auth-codes.js && node --check src/middleware/auth.js && node --check public/app.js && node --check public/site.js && node --check public/discover.js && node --check public/auth.js && node --check public/auth-loader.js && node --check public/dashboard-loader.js"
+    "seed:institutions": "node scripts/seed-institutions.js",
+    "check": "node --check src/server.js && node --check src/routes/api.js && node --check src/services/auth-codes.js && node --check src/middleware/auth.js && node --check public/app.js && node --check public/site.js && node --check public/discover.js && node --check public/auth.js && node --check public/auth-loader.js && node --check public/dashboard-loader.js && node --check scripts/seed-institutions.js"
   },
   "engines": {
     "node": ">=20"

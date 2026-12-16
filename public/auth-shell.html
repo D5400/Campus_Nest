@@ -23,7 +23,9 @@
         <label>Email address<input name="email" type="email" required maxlength="190" autocomplete="email"></label>
         <label>Phone number <small>Optional; use international format such as +233201234567.</small><input name="phone" type="tel" autocomplete="tel" placeholder="+233201234567" pattern="\+[1-9][0-9]{7,14}"></label>
         <label>Account type<select name="role" required><option value="student">Student</option><option value="landlord">Landlord / Property owner</option><option value="property_manager">Property manager</option><option value="guardian">Parent / Guardian</option></select></label>
-        <label>Institution <small>Optional</small><select name="institution_id" id="institutionSelect"><option value="">Select institution</option></select></label>
+        <label>Institution <small>Optional</small><input id="institutionSearch" type="search" autocomplete="off" placeholder="Search universities and SHS" aria-controls="institutionSelect"></label>
+        <label for="institutionSelect">University or SHS<select name="institution_id" id="institutionSelect"><option value="">Select an institution</option></select></label>
+        <p id="institutionMessage" class="institution-message" role="status" aria-live="polite"></p>
         <label>Programme <small>Optional</small><input name="programme" maxlength="160"></label>
         <label>Academic level <small>Optional</small><input name="level" maxlength="40"></label>
         <label>Password <small>At least 8 characters</small><input name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password"></label>

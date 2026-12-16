@@ -1134,6 +1134,14 @@ main > section[hidden] {
     margin: 0
 }
 
+.institution-message {
+    min-height: 15px;
+    margin: -5px 0 0;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.5
+}
+
 .password-control {
     position: relative;
     display: flex

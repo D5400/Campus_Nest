@@ -31,13 +31,20 @@ Copy-Item .env.example .env
 ```
 
 7. Edit `.env` and enter your local MySQL password. Change `SESSION_SECRET` and `OTP_HASH_SECRET` to different unique random values of at least 32 characters. In production, the server refuses to start with missing/placeholder secrets or development OTP mode. Set `TRUST_PROXY=1` only behind one trusted reverse proxy; leave it at `0` for local development.
-8. Start the app:
+8. Populate the institution selector (requires an internet connection on the first run):
+
+```powershell
+npm run seed:institutions
+```
+
+This repeatable import adds missing entries from the public [Ghana university](https://en.wikipedia.org/wiki/List_of_universities_in_Ghana) and [Ghana SHS](https://en.wikipedia.org/wiki/List_of_senior_high_schools_in_Ghana) directories to MySQL. The source pages are maintained by Wikipedia contributors under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); their lists may be incomplete or out of date, so verify accreditation and current school status with GTEC/GES before relying on them. The importer is additive: it preserves existing records and does not remove schools that later leave the source list.
+9. Start the app:
 
 ```powershell
 npm run dev
 ```
 
-9. Open `http://localhost:3000`.
+10. Open `http://localhost:3000`.
 
 ## 3. Email and SMS verification configuration
 
@@ -60,7 +67,7 @@ UPDATE users SET role='admin', is_verified=1 WHERE email='your-email@example.com
 Sign out and sign in again. Protected API requests also refresh the role from MySQL.
 
 ## 5. Add institutions
-Use the SQL editor to add institutions before selecting them in registration:
+The repeatable `npm run seed:institutions` command imports public university and SHS directory entries. Add or correct institutions manually when needed:
 
 ```sql
 INSERT INTO institutions(name,institution_type,region,town)
@@ -157,6 +164,7 @@ Campus_Nest_Full_Stack/
   src/db.js
   src/middleware/
   src/services/auth-codes.js
+  scripts/seed-institutions.js
   src/routes/api.js
   database/migrations/
   uploads/

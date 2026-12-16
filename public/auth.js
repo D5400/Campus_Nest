@@ -56,10 +56,50 @@ if (authPage === 'register') {
   if (['student', 'landlord', 'property_manager', 'guardian'].includes(requestedRole)) {
     document.querySelector('#registerForm [name="role"]').value = requestedRole;
   }
+  const institutionSelect = document.querySelector('#institutionSelect');
+  const institutionSearch = document.querySelector('#institutionSearch');
+  const institutionMessage = document.querySelector('#institutionMessage');
   authApi('/institutions').then(rows => {
-    document.querySelector('#institutionSelect').innerHTML += rows.map(row => `<option value="${row.id}">${String(row.name).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]))}</option>`).join('');
+    const groups = [
+      { label: 'Universities', types: ['university', 'technical_university'] },
+      { label: 'Senior High Schools (SHS)', types: ['shs'] },
+      { label: 'Other institutions', types: [] }
+    ];
+    for (const group of groups) {
+      const entries = rows.filter(row => group.types.length
+        ? group.types.includes(row.institution_type)
+        : !['university', 'technical_university', 'shs'].includes(row.institution_type));
+      if (!entries.length) continue;
+      const optgroup = document.createElement('optgroup');
+      optgroup.label = group.label;
+      for (const row of entries) {
+        const location = [row.town, row.region].filter(Boolean).join(', ');
+        optgroup.appendChild(new Option(location ? `${row.name} — ${location}` : row.name, row.id));
+      }
+      institutionSelect.appendChild(optgroup);
+    }
+    institutionMessage.textContent = rows.length
+      ? `${rows.length} institutions available. Search by name.`
+      : 'No institutions are loaded yet. Run npm run seed:institutions, then refresh this page.';
+    institutionSearch.addEventListener('input', () => {
+      const query = institutionSearch.value.trim().toLocaleLowerCase();
+      let matches = 0;
+      for (const group of institutionSelect.querySelectorAll('optgroup')) {
+        let groupMatches = 0;
+        for (const option of group.options) {
+          const visible = !query || option.textContent.toLocaleLowerCase().includes(query);
+          option.hidden = !visible;
+          if (visible) groupMatches++;
+        }
+        group.hidden = groupMatches === 0;
+        matches += groupMatches;
+      }
+      institutionMessage.textContent = matches
+        ? `${matches} matching institution${matches === 1 ? '' : 's'}.`
+        : 'No institutions match your search.';
+    });
   }).catch(error => {
-    document.querySelector('#registerMessage').textContent = error.message;
+    institutionMessage.textContent = `Could not load institutions: ${error.message}`;
   });
 }
 
