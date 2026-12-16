@@ -1,0 +1,17 @@
+<header class="site-header">
+  <a class="brand" href="./index.html"><span class="brand-mark">CN</span><span>campus<span class="brand-accent">nest</span><small>Workspace</small></span></a>
+  <div class="header-actions"><a class="btn btn-quiet" href="./index.html">Back to website</a><button class="btn btn-primary" id="logoutBtn">Sign out</button></div>
+</header>
+<div class="dashboard-layout">
+  <aside class="dash-sidebar">
+    <div class="user-card"><div class="avatar-large" id="userInitial">CN</div><div><b id="userName">Loading account…</b><small id="userRole">Member</small></div></div>
+    <nav id="dashNav" aria-label="Dashboard pages"></nav>
+    <div class="sidebar-foot">Campus Nest<br><small>Find Your Space. Feel at Home.</small></div>
+  </aside>
+  <main class="dash-main">
+    <div class="dash-heading"><div><span class="eyebrow" id="dashEyebrow">YOUR WORKSPACE</span><h1 id="dashTitle">Overview</h1><p id="dashSubtitle">Manage your Campus Nest activity.</p></div><button class="btn btn-primary" id="primaryAction">Refresh data ↻</button></div>
+    <div id="dashContent"><div class="dash-panel">Loading workspace…</div></div>
+  </main>
+</div>
+<div class="modal hidden" id="dashModal"><div class="modal-card wide-modal"><button class="modal-close" id="dashModalClose">×</button><div id="dashModalContent"></div></div></div>
+<div class="toast" id="toast"></div>

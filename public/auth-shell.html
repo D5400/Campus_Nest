@@ -1,0 +1,75 @@
+<main class="auth-shell">
+  <section class="modal-card auth-modal-card" aria-labelledby="authTitle">
+    <a class="auth-back-link" href="./index.html">← Campus Nest home</a>
+    <span class="eyebrow">CAMPUS NEST ACCOUNT</span>
+    <h1 id="authTitle">Welcome back</h1>
+    <nav class="auth-tabs" id="authTabs" aria-label="Account options">
+      <a href="./login.html">Sign in</a><a href="./register.html">Create account</a>
+    </nav>
+    <p id="authMessage" class="form-message" role="status"></p>
+    <section class="auth-stage" id="loginStage">
+      <form id="loginForm" class="auth-form">
+        <label>Email or phone number<input name="identifier" required autocomplete="username" placeholder="you@example.com or +233201234567"></label>
+        <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
+        <label class="remember-control"><input type="checkbox" name="remember_me"><span>Remember me on this device</span></label>
+        <button class="btn btn-primary btn-block" type="submit">Sign in</button>
+        <p id="loginMessage" class="form-message" role="status"></p>
+      </form>
+      <a class="auth-text-button" href="./forgot-password.html">Forgot your password?</a>
+    </section>
+    <section class="auth-stage hidden" id="registerStage">
+      <form id="registerForm" class="auth-form">
+        <label>Full name<input name="full_name" required minlength="2" maxlength="160" autocomplete="name"></label>
+        <label>Email address<input name="email" type="email" required maxlength="190" autocomplete="email"></label>
+        <label>Phone number <small>Optional; use international format such as +233201234567.</small><input name="phone" type="tel" autocomplete="tel" placeholder="+233201234567" pattern="\+[1-9][0-9]{7,14}"></label>
+        <label>Account type<select name="role" required><option value="student">Student</option><option value="landlord">Landlord / Property owner</option><option value="property_manager">Property manager</option><option value="guardian">Parent / Guardian</option></select></label>
+        <label>Institution <small>Optional</small><select name="institution_id" id="institutionSelect"><option value="">Select institution</option></select></label>
+        <label>Programme <small>Optional</small><input name="programme" maxlength="160"></label>
+        <label>Academic level <small>Optional</small><input name="level" maxlength="40"></label>
+        <label>Password <small>At least 8 characters</small><input name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password"></label>
+        <label>Confirm password<input name="confirm_password" type="password" required minlength="8" maxlength="72" autocomplete="new-password"></label>
+        <button class="btn btn-primary btn-block" type="submit">Create account</button>
+        <p id="registerMessage" class="form-message" role="status"></p>
+      </form>
+    </section>
+    <section class="auth-stage hidden" id="verificationStage">
+      <p class="auth-intro" id="verificationIntro">Verify your contact methods to activate your account.</p>
+      <div class="verification-state hidden" id="emailVerifiedState"></div>
+      <form id="verifyEmailForm" class="otp-form">
+        <label>Email verification code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+        <button class="btn btn-primary btn-block" type="submit">Verify email</button>
+        <button class="auth-text-button" type="button" data-resend-channel="email">Resend email code</button>
+        <p id="emailOtpMessage" class="form-message" role="status"></p>
+      </form>
+      <div class="verification-state hidden" id="phoneVerifiedState"></div>
+      <form id="verifyPhoneForm" class="otp-form hidden">
+        <label>SMS verification code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+        <button class="btn btn-primary btn-block" type="submit">Verify phone</button>
+        <button class="auth-text-button" type="button" data-resend-channel="phone">Resend SMS code</button>
+        <p id="phoneOtpMessage" class="form-message" role="status"></p>
+      </form>
+      <a class="btn btn-outline btn-block hidden" id="verificationDone" href="./login.html?verified=1">Continue to sign in</a>
+    </section>
+    <section class="auth-stage hidden" id="forgotStage">
+      <p class="auth-intro">Enter your registered email or verified phone number. If it is eligible, we’ll send a time-limited reset code.</p>
+      <form id="forgotForm" class="auth-form">
+        <label>Email or phone number<input name="identifier" required autocomplete="username"></label>
+        <button class="btn btn-primary btn-block" type="submit">Send reset code</button>
+        <p id="forgotMessage" class="form-message" role="status"></p>
+      </form>
+      <a class="auth-text-button" href="./login.html">Back to sign in</a>
+    </section>
+    <section class="auth-stage hidden" id="resetStage">
+      <p class="auth-intro">Use the same verified email or phone number where you received the reset code.</p>
+      <form id="resetForm" class="auth-form">
+        <label>Email or phone number<input name="identifier" required autocomplete="username"></label>
+        <label>Six-digit reset code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+        <label>New password<input name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password"></label>
+        <label>Confirm new password<input name="confirm_password" type="password" required minlength="8" maxlength="72" autocomplete="new-password"></label>
+        <button class="btn btn-primary btn-block" type="submit">Reset password</button>
+        <p id="resetMessage" class="form-message" role="status"></p>
+      </form>
+      <a class="auth-text-button" href="./login.html">Back to sign in</a>
+    </section>
+  </section>
+</main>

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="description"
+        content="Campus Nest helps students discover and compare accommodation around their schools in Ghana.">
+    <title>Campus Nest | Find Your Space. Feel at Home.</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="./styles.css">
+    <script src="./site.js" defer></script>
+</head>
+
+<body>
+    <header class="site-header">
+        <a class="brand" href="./index.html" aria-label="Campus Nest home"><span
+                class="brand-mark">CN</span><span>campus<span class="brand-accent">nest</span><small>Find Your Space.
+                    Feel at Home.</small></span></a>
+        <button class="menu-toggle" id="menuToggle" aria-label="Open navigation" aria-expanded="false">☰</button>
+        <nav id="mainNav" aria-label="Main navigation"><a href="./index.html">Home</a><a
+                href="./accommodation.html">Find accommodation</a><a href="./how-it-works.html">How it works</a><a
+                href="./roommates.html">Roommates</a><a href="./safety.html">Safety</a></nav>
+        <div class="header-actions"><a class="btn btn-quiet" href="./login.html">Sign in</a><a class="btn btn-primary"
+                href="./register.html">Create account</a></div>
+    </header>
+    <main>
+        <section class="hero">
+            <div class="hero-content">
+                <span class="eyebrow"><span class="dot"></span> STUDENT ACCOMMODATION, MADE CLEARER</span>
+                <h1>Your next place<br><span>starts here.</span></h1>
+                <p>Discover student-friendly hostels, rooms and apartments. Compare prices, check facilities and connect
+                    with property owners with more confidence.</p>
+                <div class="hero-actions"><a class="btn btn-primary btn-large" href="./accommodation.html">Explore
+                        accommodation <span>↗</span></a><a class="btn btn-outline btn-large" href="./register.html">List
+                        your property</a></div>
+                <div class="hero-trust"><span>✓ Clear pricing</span><span>✓ Reviewed listings</span><span>✓ Student
+                        focused</span></div>
+            </div>
+            <div class="hero-panel">
+                <div class="panel-top"><span>Find a place to call home</span><span class="panel-icon">⌕</span></div>
+                <form id="heroSearch" class="search-stack">
+                    <label>School or location<input name="q" placeholder="University, town or landmark"></label>
+                    <div class="search-row">
+                        <label>Accommodation type<select name="type">
+                                <option value="">Any type</option>
+                                <option value="hostel">Hostel</option>
+                                <option value="single_room">Single room</option>
+                                <option value="chamber_hall">Chamber and hall</option>
+                                <option value="self_contained">Self-contained</option>
+                                <option value="shared_apartment">Shared apartment</option>
+                            </select></label>
+                        <label>Maximum budget<select name="max_price">
+                                <option value="">Any budget</option>
+                                <option value="1000">GH₵1,000</option>
+                                <option value="2000">GH₵2,000</option>
+                                <option value="3000">GH₵3,000</option>
+                                <option value="5000">GH₵5,000</option>
+                            </select></label>
+                    </div>
+                    <button class="btn btn-primary btn-block" type="submit">Search accommodation <span>→</span></button>
+                </form>
+                <div class="panel-foot"><span>Made for student life in Ghana</span><span>GHS ₵</span></div>
+            </div>
+            <div class="hero-orbit orbit-one"></div>
+            <div class="hero-orbit orbit-two"></div>
+        </section>
+        <section class="trust-strip">
+            <div><strong>01</strong><span>Explore available spaces</span></div>
+            <div><strong>02</strong><span>Compare the details</span></div>
+            <div><strong>03</strong><span>Contact and arrange a viewing</span></div>
+            <div><strong>04</strong><span>Confirm directly with the owner</span></div>
+        </section>
+        <section class="cta-section"><span class="eyebrow">FOR PROPERTY OWNERS</span>
+            <h2>Have a space for students?</h2>
+            <p>Create a landlord account to submit property details, add rooms and upload photographs. Listings go
+                through review before publication.</p><a class="btn btn-light"
+                href="./register.html?role=landlord">Create a landlord account ↗</a>
+        </section>
+    </main>
+    <footer class="site-footer">
+        <a class="brand brand-footer" href="./index.html"><span class="brand-mark">CN</span><span>campus<span
+                    class="brand-accent">nest</span><small>Find Your Space. Feel at Home.</small></span></a>
+        <div><b>Explore</b><a href="./accommodation.html">Accommodation</a><a href="./roommates.html">Roommates</a><a
+                href="./safety.html">Safety centre</a></div>
+        <div><b>Campus Nest</b><a href="./how-it-works.html">How it works</a><a href="./login.html">Sign in</a></div>
+        <div class="footer-note">A student-focused accommodation discovery platform.<small>© <span id="year"></span>
+                Campus Nest. All rights reserved.</small></div>
+    </footer>
+</body>
+
+</html>

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Search and compare student accommodation on Campus Nest.">
+  <title>Accommodation | Campus Nest</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./discover.js" defer></script>
+  <script src="./site.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="./index.html" aria-label="Campus Nest home"><span class="brand-mark">CN</span><span>campus<span class="brand-accent">nest</span><small>Find Your Space. Feel at Home.</small></span></a>
+    <button class="menu-toggle" id="menuToggle" aria-label="Open navigation" aria-expanded="false">☰</button>
+    <nav id="mainNav" aria-label="Main navigation"><a href="./index.html">Home</a><a href="./accommodation.html">Find accommodation</a><a href="./how-it-works.html">How it works</a><a href="./roommates.html">Roommates</a><a href="./safety.html">Safety</a></nav>
+    <div class="header-actions"><a class="btn btn-quiet" href="./login.html">Sign in</a><a class="btn btn-primary" href="./register.html">Create account</a></div>
+  </header>
+  <main>
+    <section class="section" id="discover">
+      <div class="section-heading"><div><span class="eyebrow">ACCOMMODATION DIRECTORY</span><h1>Find a place that fits.</h1><p>Browse available spaces and compare the details that matter.</p></div></div>
+      <form class="filter-bar" id="filterForm">
+        <input name="q" placeholder="Search by property, town or landmark">
+        <select name="town"><option value="">All locations</option><option>Koforidua</option><option>Accra</option><option>Kumasi</option><option>Takoradi</option></select>
+        <select name="sort"><option value="newest">Recently added</option><option value="price_low">Price: low to high</option><option value="price_high">Price: high to low</option></select>
+        <button class="btn btn-dark">Apply filters</button>
+      </form>
+      <div class="listing-grid" id="listingGrid"><div class="empty-state"><p>Loading accommodation…</p></div></div>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <a class="brand brand-footer" href="./index.html"><span class="brand-mark">CN</span><span>campus<span class="brand-accent">nest</span><small>Find Your Space. Feel at Home.</small></span></a>
+    <div><b>Explore</b><a href="./accommodation.html">Accommodation</a><a href="./roommates.html">Roommates</a><a href="./safety.html">Safety centre</a></div>
+    <div><b>Campus Nest</b><a href="./how-it-works.html">How it works</a></div>
+    <div class="footer-note">A student-focused accommodation discovery platform.</div>
+  </footer>
+  <div class="modal hidden" id="propertyModal" role="dialog" aria-modal="true" aria-labelledby="propertyModalTitle">
+    <div class="modal-card property-modal-card"><button class="modal-close" id="closeProperty" aria-label="Close property details">×</button><div id="propertyDetails"></div></div>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+</body>
+</html>

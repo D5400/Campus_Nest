@@ -1,0 +1,13 @@
+(async () => {
+  const root = document.querySelector('#authRoot');
+  try {
+    const response = await fetch('./auth-shell.html');
+    if (!response.ok) throw new Error(`Could not load the account page (${response.status}).`);
+    root.innerHTML = await response.text();
+    const script = document.createElement('script');
+    script.src = './auth.js';
+    document.body.appendChild(script);
+  } catch (error) {
+    root.textContent = error.message;
+  }
+})();
