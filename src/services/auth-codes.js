@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const nodemailer = require('nodemailer');
 const db = require('../db');
 
-const CODE_TTL_MINUTES = 5;
+const CODE_TTL_MINUTES = 10;
 const RESEND_COOLDOWN_SECONDS = 60;
 const MAX_ATTEMPTS = 5;
 
@@ -126,4 +126,4 @@ async function verifyCode({ userId, purpose, channel, code, passwordHash }) {
   });
 }
 
-module.exports = { AuthCodeError, issueCode, verifyCode };
+module.exports = { AuthCodeError, issueCode, verifyCode, hashCode };

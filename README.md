@@ -46,6 +46,8 @@ npm run dev
 
 10. Open `http://localhost:3000`.
 
+To allow devices on the same Wi-Fi network, leave `HOST=0.0.0.0` in `.env`, start the server, find the laptop IPv4 address with `ipconfig`, and open `http://<laptop-ip>:3000` on the other device. Set `BASE_URL` to that LAN origin if you switch from localhost. Keep the firewall limited to the local network and stop public exposure after the demonstration.
+
 ## 3. Email and SMS verification configuration
 
 Email is sent through SMTP. Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` and `SMTP_FROM` in `.env`. Use the app password/API credential issued by your email provider; never commit `.env`.
@@ -65,6 +67,20 @@ UPDATE users SET role='admin', is_verified=1 WHERE email='your-email@example.com
 ```
 
 Sign out and sign in again. Protected API requests also refresh the role from MySQL.
+
+## 4.1 Administrator terminal commands
+
+Terminal administration requires an existing active account whose role is `admin`. Pass that account's email with every command:
+
+```powershell
+npm run admin -- pending --acting-email your-email@example.com
+npm run admin -- users --acting-email your-email@example.com
+npm run admin -- approve student@example.com --acting-email your-email@example.com
+npm run admin -- reject student@example.com --acting-email your-email@example.com
+npm run admin -- suspend student@example.com --acting-email your-email@example.com
+npm run admin -- reactivate student@example.com --acting-email your-email@example.com
+npm run admin -- generate-otp student@example.com --acting-email your-email@example.com
+```
 
 ## 5. Add institutions
 The repeatable `npm run seed:institutions` command imports public university and SHS directory entries. Add or correct institutions manually when needed:

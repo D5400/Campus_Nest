@@ -193,6 +193,7 @@ CREATE TABLE IF NOT EXISTS roommate_profiles (
  budget_min DECIMAL(12,2), budget_max DECIMAL(12,2),
  preferred_town VARCHAR(120), move_in_date DATE,
  bio TEXT, visibility ENUM('visible','hidden') DEFAULT 'visible',
+ created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
  FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 

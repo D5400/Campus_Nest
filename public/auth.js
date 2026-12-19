@@ -165,7 +165,7 @@ function updateVerification(status) {
   document.querySelector('#verificationDone').classList.toggle('hidden', !verified);
   document.querySelector('#verificationIntro').textContent = verified
     ? 'Your account is verified. Sign in to continue.'
-    : 'Enter each code sent to your registered contact methods. Codes expire after five minutes.';
+    : 'Enter each code sent to your registered contact methods. Codes expire after ten minutes.';
 }
 
 async function loadVerificationStatus(pending) {

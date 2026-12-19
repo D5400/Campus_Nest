@@ -44,3 +44,6 @@ CREATE TABLE IF NOT EXISTS auth_codes (
   INDEX idx_auth_code_lookup(user_id,purpose,channel,id),
   INDEX idx_auth_code_expiry(expires_at)
 ) ENGINE=InnoDB;
+
+ALTER TABLE roommate_profiles
+  ADD COLUMN IF NOT EXISTS created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP;

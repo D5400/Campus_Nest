@@ -121,7 +121,7 @@ async function api(path, options = {}) {
     $('#phoneVerifiedState').textContent = phoneRequired && phoneVerified ? 'Phone number verified.' : '';
     const ready = emailVerified && (!phoneRequired || phoneVerified);
     $('#verificationDone').classList.toggle('hidden', !ready);
-    $('#verificationIntro').textContent = ready ? 'Your account is verified. Sign in to continue.' : 'Enter each code sent to your registered contact methods. Codes expire after five minutes.';
+    $('#verificationIntro').textContent = ready ? 'Your account is verified. Sign in to continue.' : 'Enter each code sent to your registered contact methods. Codes expire after ten minutes.';
   }
   async function loadVerificationStatus() {
     if (!pendingAuthUserId) return;

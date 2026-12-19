@@ -255,6 +255,19 @@ router.get('/properties/:id', async (req, res) => {
 router.post('/properties', requireAuth, allowRoles('landlord', 'property_manager', 'admin'), async (req, res) => {
   const { title, property_type, description, address, town, region, landmark, institution_id, gender_policy = 'any', rental_duration = 'semester', available_from, rooms = [] } = req.body;
   if (!title || !property_type || !address || !town || !region) return res.status(400).json({ error: 'Title, property type, address, town and region are required.' });
+  const validPropertyTypes = ['hostel', 'private_hostel', 'school_hostel', 'self_contained', 'single_room', 'chamber_hall', 'shared_apartment', 'apartment'];
+  if (!validPropertyTypes.includes(property_type)) return res.status(400).json({ error: 'Choose a valid accommodation type.' });
+  if (!['any', 'male_only', 'female_only'].includes(gender_policy)) return res.status(400).json({ error: 'Choose a valid gender policy.' });
+  if (!['monthly', 'semester', 'academic_year', 'flexible'].includes(rental_duration)) return res.status(400).json({ error: 'Choose a valid rental duration.' });
+  if (!Array.isArray(rooms) || rooms.length < 1) return res.status(400).json({ error: 'Add at least one room.' });
+  if (String(title).length > 200 || String(address).length > 255 || String(town).length > 120 || String(region).length > 100) return res.status(400).json({ error: 'One or more listing fields is too long.' });
+  const validRoomTypes = ['single', 'double', 'triple', 'shared', 'entire_apartment', 'private_bedroom'];
+  for (const room of rooms) {
+    if (!room.room_code || String(room.room_code).length > 60 || !Number.isFinite(Number(room.rent_amount)) || Number(room.rent_amount) < 0) {
+      return res.status(400).json({ error: 'Every room needs a valid code and non-negative rent amount.' });
+    }
+    if (room.room_type && !validRoomTypes.includes(room.room_type)) return res.status(400).json({ error: 'Choose a valid room type.' });
+  }
   const slug = slugify(title) + '-' + crypto.randomBytes(3).toString('hex');
   const c = await db.getConnection();
   try {
@@ -293,6 +306,9 @@ router.post('/bookings', requireAuth, allowRoles('student'), async (req, res) =>
   const moveInDate = String(move_in_date || '');
   const parsedMoveInDate = new Date(`${moveInDate}T00:00:00Z`);
   const validMoveInDate = /^\d{4}-\d{2}-\d{2}$/.test(moveInDate) && !Number.isNaN(parsedMoveInDate.getTime()) && parsedMoveInDate.toISOString().slice(0, 10) === moveInDate;
+  const today = new Date();
+  const todayUtc = `${today.getUTCFullYear()}-${String(today.getUTCMonth() + 1).padStart(2, '0')}-${String(today.getUTCDate()).padStart(2, '0')}`;
+  if (validMoveInDate && moveInDate < todayUtc) return res.status(400).json({ error: 'Move-in date cannot be in the past.' });
   if (!Number.isSafeInteger(roomId) || roomId < 1 || !validMoveInDate || !validDurations.includes(duration) || !validRequestTypes.includes(request_type) || typeof student_message !== 'string' || student_message.length > 2000) {
     return res.status(400).json({ error: 'Provide a valid room, move-in date, duration, request type and message.' });
   }
@@ -359,7 +375,17 @@ router.get('/roommates', requireAuth, async (req, res) => {
   const [rows] = await db.query("SELECT u.id,u.full_name,u.institution_id,u.programme,u.level,rp.* FROM roommate_profiles rp JOIN users u ON u.id=rp.user_id WHERE rp.visibility='visible' AND u.is_active=1 AND u.id<>? ORDER BY rp.created_at DESC LIMIT 100", [req.session.user.id]); res.json(rows);
 });
 router.put('/roommates/profile', requireAuth, async (req, res) => {
-  const v = req.body; await db.execute(`INSERT INTO roommate_profiles(user_id,gender_preference,study_habits,lifestyle,smoking,budget_min,budget_max,preferred_town,move_in_date,bio,visibility) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE gender_preference=VALUES(gender_preference),study_habits=VALUES(study_habits),lifestyle=VALUES(lifestyle),smoking=VALUES(smoking),budget_min=VALUES(budget_min),budget_max=VALUES(budget_max),preferred_town=VALUES(preferred_town),move_in_date=VALUES(move_in_date),bio=VALUES(bio),visibility=VALUES(visibility)`, [req.session.user.id, v.gender_preference || 'any', v.study_habits || 'any', v.lifestyle || '', v.smoking || 'no', v.budget_min || null, v.budget_max || null, v.preferred_town || null, v.move_in_date || null, v.bio || '', v.visibility || 'visible']); res.json({ success: true });
+  const v = req.body;
+  const budgetMin = v.budget_min === '' || v.budget_min == null ? null : Number(v.budget_min);
+  const budgetMax = v.budget_max === '' || v.budget_max == null ? null : Number(v.budget_max);
+  if (!['any', 'male', 'female'].includes(v.gender_preference || 'any')) return res.status(400).json({ error: 'Choose a valid gender preference.' });
+  if (!['quiet', 'moderate', 'social', 'any'].includes(v.study_habits || 'any')) return res.status(400).json({ error: 'Choose valid study habits.' });
+  if (!['visible', 'hidden'].includes(v.visibility || 'visible')) return res.status(400).json({ error: 'Choose a valid profile visibility.' });
+  if (budgetMin != null && (!Number.isFinite(budgetMin) || budgetMin < 0)) return res.status(400).json({ error: 'Minimum budget must be zero or greater.' });
+  if (budgetMax != null && (!Number.isFinite(budgetMax) || budgetMax < 0)) return res.status(400).json({ error: 'Maximum budget must be zero or greater.' });
+  if (budgetMin != null && budgetMax != null && budgetMax < budgetMin) return res.status(400).json({ error: 'Maximum budget cannot be lower than minimum budget.' });
+  await db.execute(`INSERT INTO roommate_profiles(user_id,gender_preference,study_habits,lifestyle,smoking,budget_min,budget_max,preferred_town,move_in_date,bio,visibility) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE gender_preference=VALUES(gender_preference),study_habits=VALUES(study_habits),lifestyle=VALUES(lifestyle),smoking=VALUES(smoking),budget_min=VALUES(budget_min),budget_max=VALUES(budget_max),preferred_town=VALUES(preferred_town),move_in_date=VALUES(move_in_date),bio=VALUES(bio),visibility=VALUES(visibility)`, [req.session.user.id, v.gender_preference || 'any', v.study_habits || 'any', v.lifestyle || '', v.smoking || 'no', budgetMin, budgetMax, v.preferred_town || null, v.move_in_date || null, String(v.bio || '').slice(0, 2000), v.visibility || 'visible']);
+  res.json({ success: true });
 });
 router.post('/roommates/:id/request', requireAuth, async (req, res) => {
   if (Number(req.params.id) === req.session.user.id) return res.status(400).json({ error: 'You cannot request yourself.' });
@@ -369,8 +395,31 @@ router.post('/roommates/:id/request', requireAuth, async (req, res) => {
 });
 router.get('/roommate-requests', requireAuth, async (req, res) => { const [rows] = await db.execute('SELECT rr.*,u.full_name sender_name FROM roommate_requests rr JOIN users u ON u.id=rr.sender_id WHERE rr.recipient_id=? ORDER BY rr.created_at DESC', [req.session.user.id]); res.json(rows); });
 router.post('/conversations', requireAuth, async (req, res) => {
-  const { recipient_id, property_id, booking_id, body } = req.body; if (!recipient_id || !body) return res.status(400).json({ error: 'Recipient and message are required.' });
-  const c = await db.getConnection(); try { await c.beginTransaction(); const [r] = await c.execute('INSERT INTO conversations(property_id,booking_id) VALUES(?,?)', [property_id || null, booking_id || null]); await c.execute('INSERT INTO conversation_members(conversation_id,user_id) VALUES(?,?),(?,?,?)'.replace('?,?,?,?', '?,?,?,?'), [r.insertId, req.session.user.id, r.insertId, recipient_id]); await c.execute('INSERT INTO messages(conversation_id,sender_id,body) VALUES(?,?,?)', [r.insertId, req.session.user.id, body]); await c.commit(); res.status(201).json({ id: r.insertId }); } catch (e) { await c.rollback(); res.status(500).json({ error: 'Could not start conversation.' }); } finally { c.release(); }
+  const { recipient_id, property_id, booking_id, body } = req.body;
+  const recipientId = Number(recipient_id);
+  const messageBody = String(body || '').trim();
+  if (!Number.isSafeInteger(recipientId) || recipientId < 1 || recipientId === req.session.user.id || !messageBody) {
+    return res.status(400).json({ error: 'Choose a valid recipient and enter a message.' });
+  }
+  if (messageBody.length > 5000) return res.status(400).json({ error: 'Message must be 5000 characters or fewer.' });
+  const c = await db.getConnection();
+  try {
+    await c.beginTransaction();
+    const [recipient] = await c.execute('SELECT id FROM users WHERE id=? AND is_active=TRUE', [recipientId]);
+    if (!recipient.length) {
+      await c.rollback();
+      return res.status(404).json({ error: 'Recipient account not found.' });
+    }
+    const [r] = await c.execute('INSERT INTO conversations(property_id,booking_id) VALUES(?,?)', [property_id || null, booking_id || null]);
+    await c.execute('INSERT INTO conversation_members(conversation_id,user_id) VALUES(?,?),(?,?)', [r.insertId, req.session.user.id, r.insertId, recipientId]);
+    await c.execute('INSERT INTO messages(conversation_id,sender_id,body) VALUES(?,?,?)', [r.insertId, req.session.user.id, messageBody]);
+    await c.commit();
+    res.status(201).json({ id: r.insertId });
+  } catch (e) {
+    await c.rollback();
+    console.error('Could not start conversation:', e);
+    res.status(500).json({ error: 'Could not start conversation.' });
+  } finally { c.release(); }
 });
 router.get('/conversations', requireAuth, async (req, res) => { const [rows] = await db.execute('SELECT c.id,c.property_id,c.booking_id,MAX(m.created_at) last_message, (SELECT body FROM messages WHERE conversation_id=c.id ORDER BY id DESC LIMIT 1) last_body FROM conversations c JOIN conversation_members cm ON cm.conversation_id=c.id LEFT JOIN messages m ON m.conversation_id=c.id WHERE cm.user_id=? GROUP BY c.id ORDER BY last_message DESC', [req.session.user.id]); res.json(rows); });
 router.get('/conversations/:id/messages', requireAuth, async (req, res) => {
@@ -379,25 +428,37 @@ router.get('/conversations/:id/messages', requireAuth, async (req, res) => {
 });
 router.post('/conversations/:id/messages', requireAuth, async (req, res) => {
   const [member] = await db.execute('SELECT 1 FROM conversation_members WHERE conversation_id=? AND user_id=?', [req.params.id, req.session.user.id]); if (!member.length) return res.status(403).json({ error: 'Not a member.' });
-  const body = String(req.body.body || '').trim(); if (!body) return res.status(400).json({ error: 'Message cannot be empty.' });
+  const body = String(req.body.body || '').trim(); if (!body) return res.status(400).json({ error: 'Message cannot be empty.' }); if (body.length > 5000) return res.status(400).json({ error: 'Message must be 5000 characters or fewer.' });
   await db.execute('INSERT INTO messages(conversation_id,sender_id,body) VALUES(?,?,?)', [req.params.id, req.session.user.id, body]); res.status(201).json({ success: true });
 });
 router.get('/notifications', requireAuth, async (req, res) => { const [rows] = await db.execute('SELECT * FROM notifications WHERE user_id=? ORDER BY created_at DESC LIMIT 100', [req.session.user.id]); res.json(rows); });
 router.patch('/notifications/:id/read', requireAuth, async (req, res) => { await db.execute('UPDATE notifications SET is_read=1 WHERE id=? AND user_id=?', [req.params.id, req.session.user.id]); res.json({ success: true }); });
 router.post('/reviews', requireAuth, allowRoles('student'), async (req, res) => {
-  const { property_id, rating, cleanliness, security, comment } = req.body; if (!rating || rating < 1 || rating > 5) return res.status(400).json({ error: 'Rating must be between 1 and 5.' });
+  const { property_id, rating, cleanliness, security, comment } = req.body;
+  const numericRating = Number(rating);
+  if (!Number.isSafeInteger(Number(property_id)) || !Number.isInteger(numericRating) || numericRating < 1 || numericRating > 5) return res.status(400).json({ error: 'Provide a valid property and rating between 1 and 5.' });
+  if (comment != null && (typeof comment !== 'string' || comment.length > 2000)) return res.status(400).json({ error: 'Review comment must be 2000 characters or fewer.' });
   const [b] = await db.execute("SELECT 1 FROM bookings b JOIN rooms r ON r.id=b.room_id WHERE b.student_id=? AND r.property_id=? AND b.status IN ('confirmed','completed')", [req.session.user.id, property_id]); if (!b.length) return res.status(403).json({ error: 'Only students with a confirmed booking can review this property.' });
-  try { await db.execute('INSERT INTO reviews(property_id,student_id,rating,cleanliness,security,comment) VALUES(?,?,?,?,?,?)', [property_id, req.session.user.id, rating, cleanliness || null, security || null, comment || '']); res.status(201).json({ success: true, status: 'pending' }); } catch (e) { res.status(409).json({ error: 'You have already reviewed this property.' }); }
+  try { await db.execute('INSERT INTO reviews(property_id,student_id,rating,cleanliness,security,comment) VALUES(?,?,?,?,?,?)', [property_id, req.session.user.id, numericRating, cleanliness || null, security || null, String(comment || '').trim()]); res.status(201).json({ success: true, status: 'pending' }); } catch (e) { res.status(409).json({ error: 'You have already reviewed this property.' }); }
 });
 router.post('/reports', requireAuth, async (req, res) => {
-  const { property_id, reported_user_id, reason, details } = req.body; if (!reason) return res.status(400).json({ error: 'Please select a report reason.' });
-  await db.execute('INSERT INTO reports(reporter_id,property_id,reported_user_id,reason,details) VALUES(?,?,?,?,?)', [req.session.user.id, property_id || null, reported_user_id || null, reason, details || '']); res.status(201).json({ success: true });
+  const { property_id, reported_user_id, reason, details } = req.body;
+  const allowedReasons = ['fake_listing', 'misleading_price', 'safety', 'fraud', 'harassment', 'other'];
+  if (!allowedReasons.includes(reason)) return res.status(400).json({ error: 'Please select a valid report reason.' });
+  if (details != null && (typeof details !== 'string' || details.length > 2000)) return res.status(400).json({ error: 'Report details must be 2000 characters or fewer.' });
+  await db.execute('INSERT INTO reports(reporter_id,property_id,reported_user_id,reason,details) VALUES(?,?,?,?,?)', [req.session.user.id, property_id || null, reported_user_id || null, reason, String(details || '').trim()]);
+  res.status(201).json({ success: true });
 });
 router.post('/payments/report', requireAuth, async (req, res) => {
   const { booking_id, amount, payment_method, reference_note } = req.body;
+  const numericAmount = Number(amount);
+  if (!Number.isSafeInteger(Number(booking_id)) || Number(booking_id) < 1 || !Number.isFinite(numericAmount) || numericAmount <= 0) {
+    return res.status(400).json({ error: 'Provide a valid booking and payment amount.' });
+  }
+  if (reference_note != null && (typeof reference_note !== 'string' || reference_note.length > 500)) return res.status(400).json({ error: 'Payment reference must be 500 characters or fewer.' });
   const [b] = await db.execute("SELECT b.id,p.owner_id FROM bookings b JOIN rooms r ON r.id=b.room_id JOIN properties p ON p.id=r.property_id WHERE b.id=? AND b.student_id=? AND b.status='confirmed'", [booking_id, req.session.user.id]);
   if (!b.length) return res.status(403).json({ error: 'Payment reporting is available for your confirmed booking only.' });
-  await db.execute('INSERT INTO payment_records(booking_id,student_id,amount,payment_method,reference_note) VALUES(?,?,?,?,?)', [booking_id, req.session.user.id, amount, payment_method || 'Direct to landlord', reference_note || null]);
+  await db.execute('INSERT INTO payment_records(booking_id,student_id,amount,payment_method,reference_note) VALUES(?,?,?,?,?)', [booking_id, req.session.user.id, numericAmount, payment_method || 'Direct to landlord', String(reference_note || '').trim() || null]);
   await notify(b[0].owner_id, 'Payment reported', 'A student has reported a rent payment. Please verify it directly.', 'payment', '/dashboard'); res.status(201).json({ success: true, note: 'This is a student-reported payment, not a verified receipt.' });
 });
 router.get('/admin/overview', requireAuth, allowRoles('admin', 'moderator', 'university_admin'), async (req, res) => {
@@ -411,8 +472,29 @@ router.patch('/admin/properties/:id/review', requireAuth, allowRoles('admin', 'm
 });
 router.get('/admin/reports', requireAuth, allowRoles('admin', 'moderator'), async (req, res) => { const [rows] = await db.query('SELECT r.*,u.full_name reporter,p.title property_title FROM reports r JOIN users u ON u.id=r.reporter_id LEFT JOIN properties p ON p.id=r.property_id ORDER BY r.created_at DESC'); res.json(rows); });
 router.patch('/admin/reports/:id', requireAuth, allowRoles('admin', 'moderator'), async (req, res) => { await db.execute('UPDATE reports SET status=?,resolution_note=?,resolved_by=? WHERE id=?', [req.body.status, req.body.resolution_note || '', req.session.user.id, req.params.id]); res.json({ success: true }); });
-router.get('/admin/users', requireAuth, allowRoles('admin'), async (req, res) => { const [rows] = await db.query('SELECT id,full_name,email,phone,role,is_verified,is_active,email_verified,phone_verified,account_status,created_at FROM users ORDER BY created_at DESC LIMIT 300'); res.json(rows); });
+router.get('/admin/users', requireAuth, allowRoles('admin'), async (req, res) => {
+  const search = String(req.query.q || '').trim();
+  const status = String(req.query.status || '').trim();
+  const where = [];
+  const args = [];
+  if (search) {
+    where.push('(full_name LIKE ? OR email LIKE ? OR phone LIKE ?)');
+    args.push(`%${search}%`, `%${search}%`, `%${search}%`);
+  }
+  if (['pending_verification', 'active', 'suspended'].includes(status)) {
+    where.push('account_status=?');
+    args.push(status);
+  }
+  const sql = `SELECT id,full_name,email,phone,role,is_verified,is_active,email_verified,phone_verified,account_status,created_at FROM users${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at DESC LIMIT 300`;
+  const [rows] = await db.query(sql, args);
+  res.json(rows);
+});
 router.patch('/admin/users/:id', requireAuth, allowRoles('admin'), async (req, res) => {
+  const userId = Number(req.params.id);
+  if (!Number.isSafeInteger(userId) || userId < 1) return res.status(400).json({ error: 'Invalid user ID.' });
+  if (userId === req.session.user.id && ('role' in req.body || 'is_active' in req.body)) {
+    return res.status(400).json({ error: 'Administrators cannot change their own role or activation status.' });
+  }
   const fields = [], values = [];
   if ('is_active' in req.body) {
     if (typeof req.body.is_active !== 'boolean') return res.status(400).json({ error: 'is_active must be a boolean.' });
@@ -420,9 +502,20 @@ router.patch('/admin/users/:id', requireAuth, allowRoles('admin'), async (req, r
     values.push(req.body.is_active, req.body.is_active);
   }
   if ('is_verified' in req.body) { if (typeof req.body.is_verified !== 'boolean') return res.status(400).json({ error: 'is_verified must be a boolean.' }); fields.push('is_verified=?'); values.push(req.body.is_verified); }
+  if ('role' in req.body) {
+    const allowedRoles = ['student', 'landlord', 'property_manager', 'guardian', 'moderator', 'university_admin'];
+    if (!allowedRoles.includes(req.body.role)) return res.status(400).json({ error: 'Invalid role.' });
+    fields.push('role=?', 'session_version=session_version+1');
+    values.push(req.body.role);
+  }
+  if ('account_status' in req.body) {
+    if (!['active', 'suspended', 'pending_verification'].includes(req.body.account_status)) return res.status(400).json({ error: 'Invalid account status.' });
+    fields.push('is_active=?', 'session_version=session_version+1', 'account_status=?');
+    values.push(req.body.account_status !== 'suspended', req.body.account_status);
+  }
   if (!fields.length) return res.status(400).json({ error: 'No supported change.' });
-  await db.execute(`UPDATE users SET ${fields.join(',')} WHERE id=?`, [...values, req.params.id]);
-  await auditAuth(req, 'admin_user_status_changed', Number(req.params.id), { is_active: req.body.is_active });
+  await db.execute(`UPDATE users SET ${fields.join(',')} WHERE id=?`, [...values, userId]);
+  await auditAuth(req, 'admin_user_status_changed', userId, { is_active: req.body.is_active, role: req.body.role, account_status: req.body.account_status });
   res.json({ success: true });
 });
 router.get('/admin/analytics', requireAuth, allowRoles('admin', 'university_admin'), async (req, res) => {

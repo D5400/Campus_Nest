@@ -28,6 +28,31 @@ app.disable('x-powered-by');
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
+app.use((req, res, next) => {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
+  const origin = req.get('origin');
+  const referer = req.get('referer');
+  if (!origin && !referer) return next();
+  let requestOrigin;
+  try {
+    requestOrigin = new URL(origin || referer).origin;
+  } catch {
+    return res.status(403).json({ error: 'Request origin is invalid.' });
+  }
+  const allowedOrigins = new Set();
+  try {
+    if (process.env.BASE_URL) allowedOrigins.add(new URL(process.env.BASE_URL).origin);
+  } catch {
+    return res.status(500).json({ error: 'Server origin configuration is invalid.' });
+  }
+  try {
+    allowedOrigins.add(new URL(`${req.protocol}://${req.get('host')}`).origin);
+  } catch {
+    return res.status(403).json({ error: 'Request origin is invalid.' });
+  }
+  if (!allowedOrigins.has(requestOrigin)) return res.status(403).json({ error: 'Cross-origin requests are not allowed.' });
+  next();
+});
 app.use(session({ name: 'campusnest.sid', secret: sessionSecret, resave: false, saveUninitialized: false, store: sessionStore, cookie: { httpOnly: true, sameSite: 'lax', secure: isProduction, maxAge: 86400000 } }));
 app.use('/api/auth', rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many authentication attempts. Please wait before trying again.' } }));
 app.use('/api', rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: true, legacyHeaders: false }));
@@ -36,4 +61,15 @@ app.use('/uploads', express.static(uploadRoot, { maxAge: '7d' }));
 app.use(express.static(path.join(__dirname, '../public')));
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, '../public/index.html')));
 app.use((err, req, res, next) => { console.error(err); res.status(400).json({ error: err.message || 'Request failed.' }); });
-(async () => { try { await db.query('SELECT 1'); app.listen(port, () => console.log(`Campus Nest running at http://localhost:${port}`)); } catch (e) { console.error('Database connection failed. Import database/schema.sql and check .env.', e.message); process.exit(1); } })();
+async function start() {
+  try {
+    await db.query('SELECT 1');
+    const host = process.env.HOST || '0.0.0.0';
+    app.listen(port, host, () => console.log(`Campus Nest running on http://${host}:${port} (localhost: http://localhost:${port})`));
+  } catch (e) {
+    console.error('Database connection failed. Import database/schema.sql and check .env.', e.message);
+    process.exitCode = 1;
+  }
+}
+module.exports = { app, start };
+if (require.main === module) start();
