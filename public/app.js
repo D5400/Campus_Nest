@@ -79,6 +79,7 @@ async function api(path, options = {}) {
   ${roomRows || '<p class="detail-muted">No room information is available for this listing yet.</p>'}
   <div class="detail-actions">
    <button class="btn btn-outline" type="button" data-favourite="${p.id}">${currentUser ? 'Save listing' : 'Sign in to save'}</button>
+   ${currentUser ? `<button class="btn btn-outline" type="button" data-message-owner="${p.owner_id}" data-property="${p.id}">Message owner</button><button class="btn btn-quiet" type="button" data-report-property="${p.id}">Report listing</button>` : ''}
    ${available.length ? `<form id="viewingRequestForm" class="viewing-request">
     <label>Room<select name="room_id" required>${roomOptions}</select></label>
     <label>Preferred move-in date<input name="move_in_date" type="date" min="${new Date().toISOString().slice(0, 10)}" required></label>
@@ -228,7 +229,25 @@ async function api(path, options = {}) {
   $('#propertyModal').addEventListener('click', e => { if (e.target.id === 'propertyModal') closeProperty(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { dismissAuth(); closeProperty(); } });
   $('#listingGrid').addEventListener('click', e => { const more = e.target.closest('#loadMoreListings'); if (more) { loadListings(listingFilters, true); return; } const property = e.target.closest('[data-property]'); if (property) openProperty(property.dataset.property); });
-  $('#propertyDetails').addEventListener('click', e => { const favourite = e.target.closest('[data-favourite]'); if (favourite) toggleFavourite(favourite.dataset.favourite); });
+  $('#propertyDetails').addEventListener('click', async e => {
+    const favourite = e.target.closest('[data-favourite]');
+    if (favourite) toggleFavourite(favourite.dataset.favourite);
+    const messageOwner = e.target.closest('[data-message-owner]');
+    if (messageOwner) {
+      const body = window.prompt('Message the property owner:');
+      if (body && body.trim()) {
+        try { await api('/conversations', { method: 'POST', body: JSON.stringify({ recipient_id: Number(messageOwner.dataset.messageOwner), property_id: Number(messageOwner.dataset.property), body: body.trim() }) }); toast('Message sent to the property owner.'); } catch (error) { toast(error.message); }
+      }
+    }
+    const reportProperty = e.target.closest('[data-report-property]');
+    if (reportProperty) {
+      const reason = window.prompt('Report reason (fake_listing, misleading_price, safety, fraud, harassment, or other):');
+      if (reason) {
+        const details = window.prompt('Additional details (optional):') || '';
+        try { await api('/reports', { method: 'POST', body: JSON.stringify({ property_id: Number(reportProperty.dataset.reportProperty), reason, details }) }); toast('Report submitted for review.'); } catch (error) { toast(error.message); }
+      }
+    }
+  });
   $('#propertyDetails').addEventListener('submit', async e => { if (e.target.id !== 'viewingRequestForm') return; e.preventDefault(); const data = Object.fromEntries(new FormData(e.target)); if (!currentUser) { pendingAuthAction = { type: 'request', id: openPropertyId, data }; closeProperty(); setAuth('login'); return; } if (currentUser.role !== 'student') { $('#viewingMessage').textContent = 'Please sign in with a student account to request a viewing.'; return; } $('#viewingMessage').textContent = 'Sending your request…'; try { const result = await api('/bookings', { method: 'POST', body: JSON.stringify(data) }); $('#viewingMessage').textContent = `Request sent. Reference: ${result.reference_code}`; e.target.querySelector('button[type="submit"]').disabled = true; } catch (error) { $('#viewingMessage').textContent = error.message; } });
   $('#accountBtn').addEventListener('click', openDashboard);
   $('#heroSearch').addEventListener('submit', e => {
@@ -287,8 +306,8 @@ async function api(path, options = {}) {
   if (!document.querySelector('#dashNav')) return;
   const esc = escapeHtml;
   let me = null, tab = 'overview';
-  const roleMenus = { student: [['overview', 'Overview'], ['bookings', 'My bookings'], ['favourites', 'Saved properties'], ['roommates', 'Roommate matching'], ['notifications', 'Notifications'], ['profile', 'My profile']], landlord: [['overview', 'Overview'], ['properties', 'My properties'], ['add-property', 'Add property'], ['bookings', 'Booking requests'], ['notifications', 'Notifications'], ['profile', 'My profile']], property_manager: [['overview', 'Overview'], ['properties', 'Managed properties'], ['add-property', 'Add property'], ['bookings', 'Booking requests'], ['notifications', 'Notifications'], ['profile', 'My profile']], guardian: [['overview', 'Overview'], ['notifications', 'Notifications'], ['profile', 'My profile']], admin: [['overview', 'Overview'], ['review', 'Listing review'], ['reports', 'Reports & complaints'], ['users', 'User management'], ['analytics', 'Analytics']], moderator: [['overview', 'Overview'], ['review', 'Listing review'], ['reports', 'Reports & complaints'], ['analytics', 'Analytics']], university_admin: [['overview', 'Overview'], ['review', 'Listing review'], ['analytics', 'Analytics']] };
-  const dashboardPages = { overview: 'dashboard.html', bookings: 'dashboard-bookings.html', favourites: 'dashboard-favourites.html', roommates: 'dashboard-roommates.html', notifications: 'dashboard-notifications.html', profile: 'dashboard-profile.html', properties: 'dashboard-properties.html', 'add-property': 'dashboard-add-property.html', review: 'dashboard-review.html', reports: 'dashboard-reports.html', users: 'dashboard-users.html', analytics: 'dashboard-analytics.html' };
+  const roleMenus = { student: [['overview', 'Overview'], ['bookings', 'My bookings'], ['favourites', 'Saved properties'], ['roommates', 'Roommate matching'], ['messages', 'Messages'], ['notifications', 'Notifications'], ['profile', 'My profile']], landlord: [['overview', 'Overview'], ['properties', 'My properties'], ['add-property', 'Add property'], ['bookings', 'Booking requests'], ['messages', 'Messages'], ['notifications', 'Notifications'], ['profile', 'My profile']], property_manager: [['overview', 'Overview'], ['properties', 'Managed properties'], ['add-property', 'Add property'], ['bookings', 'Booking requests'], ['messages', 'Messages'], ['notifications', 'Notifications'], ['profile', 'My profile']], guardian: [['overview', 'Overview'], ['messages', 'Messages'], ['notifications', 'Notifications'], ['profile', 'My profile']], admin: [['overview', 'Overview'], ['review', 'Listing review'], ['reports', 'Reports & complaints'], ['users', 'User management'], ['analytics', 'Analytics']], moderator: [['overview', 'Overview'], ['review', 'Listing review'], ['reports', 'Reports & complaints'], ['analytics', 'Analytics']], university_admin: [['overview', 'Overview'], ['review', 'Listing review'], ['analytics', 'Analytics']] };
+  const dashboardPages = { overview: 'dashboard.html', bookings: 'dashboard-bookings.html', favourites: 'dashboard-favourites.html', roommates: 'dashboard-roommates.html', messages: 'dashboard.html', notifications: 'dashboard-notifications.html', profile: 'dashboard-profile.html', properties: 'dashboard-properties.html', 'add-property': 'dashboard-add-property.html', review: 'dashboard-review.html', reports: 'dashboard-reports.html', users: 'dashboard-users.html', analytics: 'dashboard-analytics.html' };
   function menu() {
     const items = roleMenus[me.role] || roleMenus.student;
     $('#dashNav').innerHTML = items.map(([id, label]) => `<a href="./${dashboardPages[id]}" class="${tab === id ? 'active' : ''}"${tab === id ? ' aria-current="page"' : ''}>${label}</a>`).join('');
@@ -299,7 +318,7 @@ async function api(path, options = {}) {
     const availableTabs = (roleMenus[me.role] || roleMenus.student).map(([id]) => id);
     if (!availableTabs.includes(name)) name = 'overview';
     tab = name; menu();
-    const title = ({ overview: 'Overview', properties: 'My properties', 'add-property': 'Add a property', bookings: 'Booking requests', favourites: 'Saved properties', roommates: 'Roommate matching', notifications: 'Notifications', profile: 'My profile', review: 'Listing review', reports: 'Reports & complaints', users: 'User management', analytics: 'Platform analytics' })[name] || name;
+    const title = ({ overview: 'Overview', properties: 'My properties', 'add-property': 'Add a property', bookings: 'Booking requests', favourites: 'Saved properties', roommates: 'Roommate matching', messages: 'Messages', notifications: 'Notifications', profile: 'My profile', review: 'Listing review', reports: 'Reports & complaints', users: 'User management', analytics: 'Platform analytics' })[name] || name;
     $('#dashTitle').textContent = title;
     document.title = `${title} | Campus Nest`;
     $('#dashContent').innerHTML = '<div class="dash-panel">Loading…</div>'; try {
@@ -309,6 +328,7 @@ async function api(path, options = {}) {
       if (name === 'bookings') return await bookings();
       if (name === 'favourites') return await favourites();
       if (name === 'roommates') return await roommates();
+      if (name === 'messages') return await messages();
       if (name === 'notifications') return await notifications();
       if (name === 'profile') return profile();
       if (name === 'review') return await reviewListings();
@@ -321,13 +341,105 @@ async function api(path, options = {}) {
   function rows(items) { return `<div class="data-list">${items.map(x => `<div class="data-row"><div><b>${esc(x[0])}</b><small>${esc(x[1])}</small></div><span>${esc(x[2] || '')}</span></div>`).join('')}</div>` }
   async function properties() { const p = await api('/my/properties'); $('#dashContent').innerHTML = panel('Your accommodation listings', p.length ? `<table class="dash-table"><thead><tr><th>Property</th><th>Location</th><th>Status</th><th>Starting rent</th></tr></thead><tbody>${p.map(x => `<tr><td>${esc(x.title)}</td><td>${esc(x.town)}</td><td>${esc(x.listing_status)}</td><td>${money(x.min_price)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty-dash">No listings yet. Add your first property.</div>') + `<p><button class="btn btn-primary" data-action="add-property">Add a property</button></p>`; }
   function addProperty() {
-    $('#dashContent').innerHTML = panel('Submit a property', `<div class="inline-alert">New listings remain unpublished until reviewed by Campus Nest moderators. Add at least one room after creating the listing.</div><form id="propertyForm" class="dash-form"><label>Property name<input name="title" required></label><label>Property type<select name="property_type"><option value="hostel">Hostel</option><option value="private_hostel">Private hostel</option><option value="school_hostel">School hostel</option><option value="self_contained">Self-contained</option><option value="single_room">Single room</option><option value="chamber_hall">Chamber and hall</option><option value="shared_apartment">Shared apartment</option><option value="apartment">Apartment</option></select></label><label>Address<input name="address" required></label><label>Town<input name="town" required></label><label>Region<input name="region" required></label><label>Nearby landmark<input name="landmark"></label><label>Institution<select name="institution_id" id="propInstitution"><option value="">Not specified</option></select></label><label>Gender policy<select name="gender_policy"><option value="any">Any</option><option value="male_only">Male only</option><option value="female_only">Female only</option></select></label><label>Rental duration<select name="rental_duration"><option value="semester">Semester</option><option value="academic_year">Academic year</option><option value="monthly">Monthly</option><option value="flexible">Flexible</option></select></label><label class="full">Description<textarea name="description"></textarea></label><div class="full"><b>First room details</b></div><label>Room code<input name="room_code" required placeholder="e.g. A101"></label><label>Room type<select name="room_type"><option value="single">Single</option><option value="double">Double</option><option value="triple">Triple</option><option value="shared">Shared</option><option value="entire_apartment">Entire apartment</option><option value="private_bedroom">Private bedroom</option></select></label><label>Rent (GHS)<input name="rent_amount" type="number" min="0" required></label><label>Deposit (GHS)<input name="deposit_amount" type="number" min="0" value="0"></label><label>Available beds<input name="available_beds" type="number" min="1" value="1"></label><label>Capacity<input name="capacity" type="number" min="1" value="1"></label><button class="btn btn-primary">Submit for review</button><p id="propertyMsg" class="form-message full"></p></form>`);
+    $('#dashContent').innerHTML = panel('Submit a property', `<div class="inline-alert">New listings remain unpublished until reviewed by Campus Nest moderators. Add at least one room after creating the listing.</div><form id="propertyForm" class="dash-form"><label>Property name<input name="title" required></label><label>Property type<select name="property_type"><option value="hostel">Hostel</option><option value="private_hostel">Private hostel</option><option value="school_hostel">School hostel</option><option value="self_contained">Self-contained</option><option value="single_room">Single room</option><option value="chamber_hall">Chamber and hall</option><option value="shared_apartment">Shared apartment</option><option value="apartment">Apartment</option></select></label><label>Address<input name="address" required></label><label>Town<input name="town" required></label><label>Region<input name="region" required></label><label>Nearby landmark<input name="landmark"></label><label>Institution<select name="institution_id" id="propInstitution"><option value="">Not specified</option></select></label><label>Gender policy<select name="gender_policy"><option value="any">Any</option><option value="male_only">Male only</option><option value="female_only">Female only</option></select></label><label>Rental duration<select name="rental_duration"><option value="semester">Semester</option><option value="academic_year">Academic year</option><option value="monthly">Monthly</option><option value="flexible">Flexible</option></select></label><label>Latitude <small>Optional</small><input name="latitude" type="number" min="-90" max="90" step="any" placeholder="e.g. 6.0941"></label><label>Longitude <small>Optional</small><input name="longitude" type="number" min="-180" max="180" step="any" placeholder="e.g. -0.2607"></label><label class="full">Description<textarea name="description"></textarea></label><label class="full">Property photos (JPG, PNG or WEBP)<input name="images" type="file" accept="image/jpeg,image/png,image/webp" multiple></label><div class="full"><b>First room details</b></div><label>Room code<input name="room_code" required placeholder="e.g. A101"></label><label>Room type<select name="room_type"><option value="single">Single</option><option value="double">Double</option><option value="triple">Triple</option><option value="shared">Shared</option><option value="entire_apartment">Entire apartment</option><option value="private_bedroom">Private bedroom</option></select></label><label>Rent (GHS)<input name="rent_amount" type="number" min="0" required></label><label>Deposit (GHS)<input name="deposit_amount" type="number" min="0" value="0"></label><label>Available beds<input name="available_beds" type="number" min="1" value="1"></label><label>Capacity<input name="capacity" type="number" min="1" value="1"></label><button class="btn btn-primary">Submit for review</button><p id="propertyMsg" class="form-message full"></p></form>`);
     api('/institutions').then(list => { $('#propInstitution').innerHTML += [...list].map(i => `<option value="${i.id}">${esc(i.name)}</option>`).join('') }).catch(() => { });
-    $('#propertyForm').onsubmit = async e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.currentTarget).entries()); const room = { room_code: f.room_code, room_type: f.room_type, rent_amount: Number(f.rent_amount), deposit_amount: Number(f.deposit_amount), available_beds: Number(f.available_beds), capacity: Number(f.capacity) }; delete f.room_code; delete f.room_type; delete f.rent_amount; delete f.deposit_amount; delete f.available_beds; delete f.capacity; try { const d = await api('/properties', { method: 'POST', body: JSON.stringify({ ...f, rooms: [room] }) }); $('#propertyMsg').textContent = `Listing submitted. Reference ID: ${d.id}`; e.currentTarget.reset(); } catch (err) { $('#propertyMsg').textContent = err.message; } }
+    $('#propertyForm').onsubmit = async e => {
+      e.preventDefault();
+      const form = e.currentTarget;
+      const formData = new FormData(form);
+      const f = Object.fromEntries(formData.entries());
+      delete f.images;
+      const room = { room_code: f.room_code, room_type: f.room_type, rent_amount: Number(f.rent_amount), deposit_amount: Number(f.deposit_amount), available_beds: Number(f.available_beds), capacity: Number(f.capacity) };
+      delete f.room_code; delete f.room_type; delete f.rent_amount; delete f.deposit_amount; delete f.available_beds; delete f.capacity;
+      try {
+        const d = await api('/properties', { method: 'POST', body: JSON.stringify({ ...f, rooms: [room] }) });
+        const imageFiles = formData.getAll('images').filter(file => file && typeof file === 'object' && file.size);
+        if (imageFiles.length) {
+          const upload = new FormData();
+          imageFiles.forEach(file => upload.append('images', file));
+          await api(`/properties/${d.id}/images`, { method: 'POST', body: upload });
+        }
+        $('#propertyMsg').textContent = `Listing submitted${imageFiles.length ? ' with photos' : ''}. Reference ID: ${d.id}`;
+        form.reset();
+      } catch (err) { $('#propertyMsg').textContent = err.message; }
+    };
   }
-  async function bookings() { const b = await api('/my/bookings'); $('#dashContent').innerHTML = panel('Booking and viewing requests', b.length ? `<table class="dash-table"><thead><tr><th>Reference</th><th>Property</th><th>Room</th><th>Status</th><th>Move-in</th><th>Action</th></tr></thead><tbody>${b.map(x => `<tr><td>${esc(x.reference_code)}</td><td>${esc(x.title)}</td><td>${esc(x.room_code)}</td><td>${esc(x.status)}</td><td>${esc(x.move_in_date)}</td><td>${me.role === 'student' && ['approved', 'awaiting_student_acceptance'].includes(x.status) ? `<button class="mini-btn good" data-confirm="${x.id}">Confirm</button>` : me.role !== 'student' && x.status === 'pending' ? `<button class="mini-btn good" data-status="${x.id}" data-value="approved">Approve</button> <button class="mini-btn bad" data-status="${x.id}" data-value="rejected">Reject</button>` : '—'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty-dash">No booking requests found.</div>'); $$('[data-status]').forEach(b => b.onclick = async () => { await api(`/bookings/${b.dataset.status}/status`, { method: 'PATCH', body: JSON.stringify({ status: b.dataset.value }) }); show('bookings') }); $$('[data-confirm]').forEach(b => b.onclick = async () => { await api(`/bookings/${b.dataset.confirm}/status`, { method: 'PATCH', body: JSON.stringify({ status: 'confirmed' }) }); show('bookings') }); }
+  async function bookings() {
+    const b = await api('/my/bookings');
+    $('#dashContent').innerHTML = panel('Booking and viewing requests', b.length ? `<table class="dash-table"><thead><tr><th>Reference</th><th>Property</th><th>Room</th><th>Status</th><th>Move-in</th><th>Action</th></tr></thead><tbody>${b.map(x => {
+      let action = '—';
+      if (me.role === 'student' && ['approved', 'awaiting_student_acceptance'].includes(x.status)) action = `<button class="mini-btn good" data-confirm="${x.id}">Confirm</button>`;
+      else if (me.role !== 'student' && x.status === 'pending') action = `<button class="mini-btn good" data-status="${x.id}" data-value="approved">Approve</button> <button class="mini-btn bad" data-status="${x.id}" data-value="rejected">Reject</button>`;
+      if (me.role === 'student' && ['confirmed', 'completed'].includes(x.status)) action += ` <button class="mini-btn" data-review="${x.id}" data-property="${x.property_id}">Review</button> <button class="mini-btn" data-payment="${x.id}">Report payment</button>`;
+      if (me.role === 'student') action += ` <button class="mini-btn bad" data-booking-report="${x.property_id}">Report</button>`;
+      return `<tr><td>${esc(x.reference_code)}</td><td>${esc(x.title)}</td><td>${esc(x.room_code)}</td><td>${esc(x.status)}</td><td>${esc(x.move_in_date)}</td><td>${action}</td></tr>`;
+    }).join('')}</tbody></table>` : '<div class="empty-dash">No booking requests found.</div>');
+    $$('[data-status]').forEach(button => button.onclick = async () => { await api(`/bookings/${button.dataset.status}/status`, { method: 'PATCH', body: JSON.stringify({ status: button.dataset.value }) }); show('bookings') });
+    $$('[data-confirm]').forEach(button => button.onclick = async () => { await api(`/bookings/${button.dataset.confirm}/status`, { method: 'PATCH', body: JSON.stringify({ status: 'confirmed' }) }); show('bookings') });
+    $$('[data-review]').forEach(button => button.onclick = async () => {
+      const rating = Number(window.prompt('Rating (1-5):'));
+      const comment = window.prompt('Review comment (optional):') || '';
+      if (!Number.isInteger(rating) || rating < 1 || rating > 5) return;
+      try { await api('/reviews', { method: 'POST', body: JSON.stringify({ property_id: Number(button.dataset.property), rating, comment }) }); toast('Review submitted.'); } catch (error) { toast(error.message); }
+    });
+    $$('[data-payment]').forEach(button => button.onclick = async () => {
+      const amount = Number(window.prompt('Payment amount (GHS):'));
+      const referenceNote = window.prompt('Payment reference or note (optional):') || '';
+      if (!Number.isFinite(amount) || amount <= 0) return;
+      try { await api('/payments/report', { method: 'POST', body: JSON.stringify({ booking_id: Number(button.dataset.payment), amount, payment_method: 'Direct to landlord', reference_note: referenceNote }) }); toast('Payment report submitted. It is not a verified receipt.'); } catch (error) { toast(error.message); }
+    });
+    $$('[data-booking-report]').forEach(button => button.onclick = async () => {
+      const reason = window.prompt('Report reason (fake_listing, misleading_price, safety, fraud, harassment, or other):');
+      if (!reason) return;
+      const details = window.prompt('Additional details (optional):') || '';
+      try { await api('/reports', { method: 'POST', body: JSON.stringify({ property_id: Number(button.dataset.bookingReport), reason, details }) }); toast('Report submitted.'); } catch (error) { toast(error.message); }
+    });
+  }
   async function favourites() { const p = await api('/my/favourites'); $('#dashContent').innerHTML = panel('Saved accommodation', p.length ? rows(p.map(x => [x.title, x.town, money(x.min_price)])) : '<div class="empty-dash">You have not saved any properties yet. Browse the public listings to find a place.</div>'); }
-  async function roommates() { $('#dashContent').innerHTML = panel('Roommate preferences', `<form id="roommateForm" class="dash-form"><label>Study habits<select name="study_habits"><option value="quiet">Quiet</option><option value="moderate">Moderate</option><option value="social">Social</option><option value="any">No preference</option></select></label><label>Gender preference<select name="gender_preference"><option value="any">Any</option><option value="male">Male</option><option value="female">Female</option></select></label><label>Minimum budget (GHS)<input name="budget_min" type="number"></label><label>Maximum budget (GHS)<input name="budget_max" type="number"></label><label>Preferred town<input name="preferred_town"></label><label>Move-in date<input name="move_in_date" type="date"></label><label class="full">Lifestyle / bio<textarea name="bio"></textarea></label><label>Profile visibility<select name="visibility"><option value="visible">Visible to members</option><option value="hidden">Hidden</option></select></label><button class="btn btn-primary">Save preferences</button></form><div id="roommateMsg"></div>`); $('#roommateForm').onsubmit = async e => { e.preventDefault(); await api('/roommates/profile', { method: 'PUT', body: JSON.stringify(Object.fromEntries(new FormData(e.currentTarget))) }); $('#roommateMsg').textContent = 'Preferences saved.' }; }
+  async function roommates() {
+    const [profiles, requests] = await Promise.all([api('/roommates'), api('/roommate-requests')]);
+    $('#dashContent').innerHTML = panel('Roommate preferences', `<form id="roommateForm" class="dash-form"><label>Study habits<select name="study_habits"><option value="quiet">Quiet</option><option value="moderate">Moderate</option><option value="social">Social</option><option value="any">No preference</option></select></label><label>Gender preference<select name="gender_preference"><option value="any">Any</option><option value="male">Male</option><option value="female">Female</option></select></label><label>Minimum budget (GHS)<input name="budget_min" type="number"></label><label>Maximum budget (GHS)<input name="budget_max" type="number"></label><label>Preferred town<input name="preferred_town"></label><label>Move-in date<input name="move_in_date" type="date"></label><label class="full">Lifestyle / bio<textarea name="bio"></textarea></label><label>Profile visibility<select name="visibility"><option value="visible">Visible to members</option><option value="hidden">Hidden</option></select></label><button class="btn btn-primary">Save preferences</button></form><div id="roommateMsg"></div>`)
+      + panel('Potential roommates', profiles.length ? `<div class="data-list">${profiles.map(profile => `<div class="data-row"><div><b>${esc(profile.full_name)}</b><small>${esc(profile.preferred_town || 'Any town')} · ${esc(profile.study_habits)} study habits · GHS ${esc(profile.budget_min ?? '—')}–${esc(profile.budget_max ?? '—')}</small></div><span><button class="mini-btn" data-roommate="${profile.user_id}" data-name="${esc(profile.full_name)}">Request</button> <button class="mini-btn" data-roommate-message="${profile.user_id}" data-name="${esc(profile.full_name)}">Message</button></span></div>`).join('')}</div>` : '<div class="empty-dash">No other visible roommate profiles yet.</div>')
+      + panel('Incoming roommate requests', requests.length ? `<div class="data-list">${requests.map(request => `<div class="data-row"><div><b>${esc(request.sender_name)}</b><small>${esc(request.message || '')}</small></div><span>${esc(request.status)}</span></div>`).join('')}</div>` : '<div class="empty-dash">No roommate requests.</div>');
+    $('#roommateForm').onsubmit = async e => {
+      e.preventDefault();
+      try { await api('/roommates/profile', { method: 'PUT', body: JSON.stringify(Object.fromEntries(new FormData(e.currentTarget))) }); $('#roommateMsg').textContent = 'Preferences saved.'; } catch (error) { $('#roommateMsg').textContent = error.message; }
+    };
+    $$('[data-roommate]').forEach(button => button.onclick = async () => {
+      try {
+        await api(`/roommates/${button.dataset.roommate}/request`, { method: 'POST', body: JSON.stringify({ message: `Hi ${button.dataset.name}, I would like to connect about accommodation.` }) });
+        toast('Roommate request sent.');
+      } catch (error) { toast(error.message); }
+    });
+    $$('[data-roommate-message]').forEach(button => button.onclick = async () => {
+      const body = window.prompt(`Message ${button.dataset.name}:`);
+      if (!body || !body.trim()) return;
+      try {
+        await api('/conversations', { method: 'POST', body: JSON.stringify({ recipient_id: Number(button.dataset.roommateMessage), body: body.trim() }) });
+        toast('Message sent.');
+      } catch (error) { toast(error.message); }
+    });
+  }
+  async function messages() {
+    const conversations = await api('/conversations');
+    $('#dashContent').innerHTML = panel('Conversations', conversations.length
+      ? `<div class="data-list">${conversations.map(conversation => `<button class="data-row" data-conversation="${conversation.id}"><div><b>Conversation ${conversation.id}</b><small>${esc(conversation.last_body || 'No messages yet')} · ${conversation.last_message ? new Date(conversation.last_message).toLocaleString() : ''}</small></div><span>Open</span></button>`).join('')}</div>`
+      : '<div class="empty-dash">No conversations yet. Message a roommate or property owner from their listing.</div>');
+    $$('[data-conversation]').forEach(button => button.onclick = async () => {
+      const conversationId = button.dataset.conversation;
+      const thread = await api(`/conversations/${conversationId}/messages`);
+      $('#dashModalContent').innerHTML = `<h2>Conversation</h2><div class="data-list">${thread.length ? thread.map(message => `<div class="data-row"><div><b>${esc(message.sender_name)}</b><small>${esc(message.body)}</small></div><span>${new Date(message.created_at).toLocaleString()}</span></div>`).join('') : '<div class="empty-dash">No messages yet.</div>'}</div><form id="messageForm" class="dash-form"><label class="full">Reply<textarea name="body" required maxlength="5000"></textarea></label><button class="btn btn-primary">Send reply</button></form>`;
+      $('#dashModal').classList.remove('hidden');
+      $('#messageForm').onsubmit = async event => {
+        event.preventDefault();
+        try {
+          await api(`/conversations/${conversationId}/messages`, { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(event.currentTarget))) });
+          $('#dashModal').classList.add('hidden');
+          messages();
+        } catch (error) { toast(error.message); }
+      };
+    });
+  }
   async function notifications() { const n = await api('/notifications'); $('#dashContent').innerHTML = panel('Your notifications', n.length ? `<div class="data-list">${n.map(x => `<div class="data-row"><div><b>${esc(x.title)}</b><small>${esc(x.body)} · ${new Date(x.created_at).toLocaleString()}</small></div>${x.is_read ? 'Read' : `<button class="mini-btn" data-read="${x.id}">Mark read</button>`}</div>`).join('')}</div>` : '<div class="empty-dash">No notifications.</div>'); $$('[data-read]').forEach(b => b.onclick = async () => { await api(`/notifications/${b.dataset.read}/read`, { method: 'PATCH' }); notifications() }); }
   function profile() { const theme = window.CampusNestThemes ? window.CampusNestThemes.apply(me.student_category) : null; const categoryName = theme ? theme.name : 'Not specified'; const guardian = me.student_category === 'shs' ? `<label>Guardian / parent<input value="${esc(me.guardian_name || '')}" disabled></label><label>Guardian phone<input value="${esc(me.guardian_phone || '')}" disabled></label><label>Guardian consent<input value="${me.guardian_consent ? 'Confirmed' : 'Not confirmed'}" disabled></label>` : ''; $('#dashContent').innerHTML = panel('Your account', `<form id="profileForm" class="dash-form"><label>Full name<input name="full_name" value="${esc(me.full_name)}" required></label><label>Email<input value="${esc(me.email)}" disabled></label><label>Student category<input value="${esc(categoryName)}" disabled></label><label>Verified phone <small>Contact support to update this number; changes require verification.</small><input name="phone" value="${esc(me.phone || '')}" ${me.phone ? 'readonly' : ''}></label>${guardian}<label>Programme<input name="programme" value="${esc(me.programme || '')}"></label><label>Level<input name="level" value="${esc(me.level || '')}"></label><label>Student ID<input name="student_id" value="${esc(me.student_id || '')}"></label><button class="btn btn-primary">Update profile</button></form>`); $('#profileForm').onsubmit = async e => { e.preventDefault(); try { me = (await api('/profile', { method: 'PATCH', body: JSON.stringify(Object.fromEntries(new FormData(e.currentTarget))) })).user; $('#userName').textContent = me.full_name; toast('Profile updated') } catch (error) { toast(error.message) } }; }
   async function reviewListings() { const p = await api('/admin/properties'); $('#dashContent').innerHTML = panel('Listings awaiting moderation', p.length ? `<table class="dash-table"><thead><tr><th>Property</th><th>Owner</th><th>Location</th><th>Action</th></tr></thead><tbody>${p.map(x => `<tr><td>${esc(x.title)}</td><td>${esc(x.owner_name)}</td><td>${esc(x.town)}</td><td><button class="mini-btn good" data-review="${x.id}" data-decision="published">Approve</button> <button class="mini-btn bad" data-review="${x.id}" data-decision="rejected">Reject</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty-dash">No listings are waiting for review.</div>'); $$('[data-review]').forEach(b => b.onclick = async () => { await api(`/admin/properties/${b.dataset.review}/review`, { method: 'PATCH', body: JSON.stringify({ decision: b.dataset.decision }) }); reviewListings() }); }

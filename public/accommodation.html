@@ -5,7 +5,11 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Search and compare student accommodation on Campus Nest.">
   <title>Accommodation | Campus Nest</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIINfQ3ynJfV0N8x2t1xM9c+P8+ccp2g6Tk=" crossorigin="">
   <link rel="stylesheet" href="./styles.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
   <script src="./discover.js" defer></script>
   <script src="./site.js" defer></script>
 </head>
@@ -25,7 +29,13 @@
         <select name="sort"><option value="newest">Recently added</option><option value="price_low">Price: low to high</option><option value="price_high">Price: high to low</option></select>
         <button class="btn btn-dark">Apply filters</button>
       </form>
-      <div class="listing-grid" id="listingGrid"><div class="empty-state"><p>Loading accommodation…</p></div></div>
+      <div class="map-layout">
+        <aside class="listing-map-panel">
+          <div class="map-heading"><span class="eyebrow">MAP VIEW</span><b id="mapResultCount">Loading locations…</b></div>
+          <div id="listingMap" aria-label="Map of available accommodation"></div>
+        </aside>
+        <div class="listing-grid" id="listingGrid"><div class="empty-state"><p>Loading accommodation…</p></div></div>
+      </div>
     </section>
   </main>
   <footer class="site-footer">

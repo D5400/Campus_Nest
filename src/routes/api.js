@@ -290,7 +290,7 @@ router.get('/properties/:id', async (req, res) => {
   res.json({ ...rows[0], rooms, images, amenities });
 });
 router.post('/properties', requireAuth, allowRoles('landlord', 'property_manager', 'admin'), async (req, res) => {
-  const { title, property_type, description, address, town, region, landmark, institution_id, gender_policy = 'any', rental_duration = 'semester', available_from, rooms = [] } = req.body;
+  const { title, property_type, description, address, town, region, landmark, institution_id, gender_policy = 'any', rental_duration = 'semester', available_from, latitude, longitude, rooms = [] } = req.body;
   if (!title || !property_type || !address || !town || !region) return res.status(400).json({ error: 'Title, property type, address, town and region are required.' });
   const validPropertyTypes = ['hostel', 'private_hostel', 'school_hostel', 'self_contained', 'single_room', 'chamber_hall', 'shared_apartment', 'apartment'];
   if (!validPropertyTypes.includes(property_type)) return res.status(400).json({ error: 'Choose a valid accommodation type.' });
@@ -298,6 +298,14 @@ router.post('/properties', requireAuth, allowRoles('landlord', 'property_manager
   if (!['monthly', 'semester', 'academic_year', 'flexible'].includes(rental_duration)) return res.status(400).json({ error: 'Choose a valid rental duration.' });
   if (!Array.isArray(rooms) || rooms.length < 1) return res.status(400).json({ error: 'Add at least one room.' });
   if (String(title).length > 200 || String(address).length > 255 || String(town).length > 120 || String(region).length > 100) return res.status(400).json({ error: 'One or more listing fields is too long.' });
+  const hasLatitude = latitude !== undefined && latitude !== null && latitude !== '';
+  const hasLongitude = longitude !== undefined && longitude !== null && longitude !== '';
+  if (hasLatitude !== hasLongitude) return res.status(400).json({ error: 'Provide both latitude and longitude.' });
+  const numericLatitude = hasLatitude ? Number(latitude) : null;
+  const numericLongitude = hasLongitude ? Number(longitude) : null;
+  if (hasLatitude && (!Number.isFinite(numericLatitude) || !Number.isFinite(numericLongitude) || numericLatitude < -90 || numericLatitude > 90 || numericLongitude < -180 || numericLongitude > 180)) {
+    return res.status(400).json({ error: 'Enter valid latitude and longitude coordinates.' });
+  }
   const validRoomTypes = ['single', 'double', 'triple', 'shared', 'entire_apartment', 'private_bedroom'];
   for (const room of rooms) {
     if (!room.room_code || String(room.room_code).length > 60 || !Number.isFinite(Number(room.rent_amount)) || Number(room.rent_amount) < 0) {
@@ -309,7 +317,7 @@ router.post('/properties', requireAuth, allowRoles('landlord', 'property_manager
   const c = await db.getConnection();
   try {
     await c.beginTransaction();
-    const [p] = await c.execute('INSERT INTO properties(owner_id,institution_id,title,slug,property_type,description,address,town,region,landmark,gender_policy,rental_duration,available_from) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)', [req.session.user.id, institution_id || null, title, slug, property_type, description || '', address, town, region, landmark || null, gender_policy, rental_duration, available_from || null]);
+    const [p] = await c.execute('INSERT INTO properties(owner_id,institution_id,title,slug,property_type,description,address,town,region,landmark,latitude,longitude,gender_policy,rental_duration,available_from) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [req.session.user.id, institution_id || null, title, slug, property_type, description || '', address, town, region, landmark || null, numericLatitude, numericLongitude, gender_policy, rental_duration, available_from || null]);
     for (const room of rooms) { if (!room.room_code || Number(room.rent_amount) < 0) continue; await c.execute('INSERT INTO rooms(property_id,room_code,room_type,capacity,bathrooms,available_beds,rent_amount,deposit_amount,utilities_amount,maintenance_amount,availability,is_furnished) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', [p.insertId, room.room_code, room.room_type || 'single', Number(room.capacity) || 1, Number(room.bathrooms) || 1, Number(room.available_beds) || 1, Number(room.rent_amount), Number(room.deposit_amount) || 0, Number(room.utilities_amount) || 0, Number(room.maintenance_amount) || 0, 'available', !!room.is_furnished]); }
     await c.commit(); res.status(201).json({ id: p.insertId, slug, status: 'pending_review', message: 'Listing submitted for administrator review.' });
   } catch (e) { await c.rollback(); res.status(500).json({ error: 'Could not save listing.' }); } finally { c.release(); }
@@ -325,7 +333,15 @@ router.get('/my/properties', requireAuth, allowRoles('landlord', 'property_manag
 router.patch('/properties/:id', requireAuth, async (req, res) => {
   const [p] = await db.execute('SELECT owner_id FROM properties WHERE id=?', [req.params.id]); if (!p.length) return res.status(404).json({ error: 'Not found.' });
   if (p[0].owner_id !== req.session.user.id && !['admin'].includes(req.session.user.role)) return res.status(403).json({ error: 'Not permitted.' });
-  const keys = ['title', 'description', 'address', 'town', 'region', 'landmark', 'gender_policy', 'rental_duration', 'available_from']; const use = keys.filter(k => k in req.body);
+  const keys = ['title', 'description', 'address', 'town', 'region', 'landmark', 'latitude', 'longitude', 'gender_policy', 'rental_duration', 'available_from']; const use = keys.filter(k => k in req.body);
+  if (use.includes('latitude') || use.includes('longitude')) {
+    const latitude = req.body.latitude === '' || req.body.latitude == null ? null : Number(req.body.latitude);
+    const longitude = req.body.longitude === '' || req.body.longitude == null ? null : Number(req.body.longitude);
+    if ((latitude === null) !== (longitude === null)) return res.status(400).json({ error: 'Provide both latitude and longitude.' });
+    if (latitude !== null && (!Number.isFinite(latitude) || !Number.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180)) return res.status(400).json({ error: 'Enter valid latitude and longitude coordinates.' });
+    if (use.includes('latitude')) req.body.latitude = latitude;
+    if (use.includes('longitude')) req.body.longitude = longitude;
+  }
   if (use.length) await db.execute(`UPDATE properties SET ${use.map(k => `${k}=?`).join(',')},listing_status=IF(listing_status='published','pending_review',listing_status) WHERE id=?`, [...use.map(k => req.body[k]), req.params.id]);
   res.json({ success: true, message: 'Listing updated. Material changes may require re-review.' });
 });
@@ -367,7 +383,7 @@ router.post('/bookings', requireAuth, allowRoles('student'), async (req, res) =>
 });
 router.get('/my/bookings', requireAuth, async (req, res) => {
   const role = req.session.user.role;
-  const sql = role === 'student' ? 'SELECT b.*,p.title,r.room_code,u.full_name AS other_party FROM bookings b JOIN rooms r ON r.id=b.room_id JOIN properties p ON p.id=r.property_id JOIN users u ON u.id=p.owner_id WHERE b.student_id=? ORDER BY b.created_at DESC' : 'SELECT b.*,p.title,r.room_code,u.full_name AS other_party FROM bookings b JOIN rooms r ON r.id=b.room_id JOIN properties p ON p.id=r.property_id JOIN users u ON u.id=b.student_id WHERE p.owner_id=? ORDER BY b.created_at DESC';
+  const sql = role === 'student' ? 'SELECT b.*,p.id AS property_id,p.title,r.room_code,u.full_name AS other_party FROM bookings b JOIN rooms r ON r.id=b.room_id JOIN properties p ON p.id=r.property_id JOIN users u ON u.id=p.owner_id WHERE b.student_id=? ORDER BY b.created_at DESC' : 'SELECT b.*,p.id AS property_id,p.title,r.room_code,u.full_name AS other_party FROM bookings b JOIN rooms r ON r.id=b.room_id JOIN properties p ON p.id=r.property_id JOIN users u ON u.id=b.student_id WHERE p.owner_id=? ORDER BY b.created_at DESC';
   const [rows] = await db.execute(sql, [req.session.user.id]); res.json(rows);
 });
 router.patch('/bookings/:id/status', requireAuth, async (req, res) => {
@@ -425,10 +441,16 @@ router.put('/roommates/profile', requireAuth, async (req, res) => {
   res.json({ success: true });
 });
 router.post('/roommates/:id/request', requireAuth, async (req, res) => {
-  if (Number(req.params.id) === req.session.user.id) return res.status(400).json({ error: 'You cannot request yourself.' });
+  const recipientId = Number(req.params.id);
+  if (!Number.isSafeInteger(recipientId) || recipientId < 1) return res.status(400).json({ error: 'Invalid roommate profile.' });
+  if (recipientId === req.session.user.id) return res.status(400).json({ error: 'You cannot request yourself.' });
+  const message = typeof req.body.message === 'string' ? req.body.message.trim().slice(0, 2000) : '';
+  if (req.body.message != null && typeof req.body.message !== 'string') return res.status(400).json({ error: 'Request message must be text.' });
   const [r] = await db.execute("SELECT user_id FROM roommate_profiles WHERE user_id=? AND visibility='visible'", [req.params.id]); if (!r.length) return res.status(404).json({ error: 'Profile unavailable.' });
-  await db.execute('INSERT INTO roommate_requests(sender_id,recipient_id,message) VALUES(?,?,?)', [req.session.user.id, req.params.id, req.body.message || 'I would like to connect about accommodation.']);
-  await notify(req.params.id, 'Roommate request', `${req.session.user.full_name} sent you a roommate request.`, 'roommate', '/dashboard'); res.status(201).json({ success: true });
+  const [existing] = await db.execute("SELECT id FROM roommate_requests WHERE sender_id=? AND recipient_id=? AND status IN ('pending','accepted')", [req.session.user.id, recipientId]);
+  if (existing.length) return res.status(409).json({ error: 'A roommate request is already pending or accepted.' });
+  await db.execute('INSERT INTO roommate_requests(sender_id,recipient_id,message) VALUES(?,?,?)', [req.session.user.id, recipientId, message || 'I would like to connect about accommodation.']);
+  await notify(recipientId, 'Roommate request', `${req.session.user.full_name} sent you a roommate request.`, 'roommate', '/dashboard'); res.status(201).json({ success: true });
 });
 router.get('/roommate-requests', requireAuth, async (req, res) => { const [rows] = await db.execute('SELECT rr.*,u.full_name sender_name FROM roommate_requests rr JOIN users u ON u.id=rr.sender_id WHERE rr.recipient_id=? ORDER BY rr.created_at DESC', [req.session.user.id]); res.json(rows); });
 router.post('/conversations', requireAuth, async (req, res) => {
@@ -474,6 +496,9 @@ router.post('/reviews', requireAuth, allowRoles('student'), async (req, res) => 
   const { property_id, rating, cleanliness, security, comment } = req.body;
   const numericRating = Number(rating);
   if (!Number.isSafeInteger(Number(property_id)) || !Number.isInteger(numericRating) || numericRating < 1 || numericRating > 5) return res.status(400).json({ error: 'Provide a valid property and rating between 1 and 5.' });
+  for (const score of [cleanliness, security]) {
+    if (score != null && (!Number.isInteger(Number(score)) || Number(score) < 1 || Number(score) > 5)) return res.status(400).json({ error: 'Cleanliness and security ratings must be between 1 and 5.' });
+  }
   if (comment != null && (typeof comment !== 'string' || comment.length > 2000)) return res.status(400).json({ error: 'Review comment must be 2000 characters or fewer.' });
   const [b] = await db.execute("SELECT 1 FROM bookings b JOIN rooms r ON r.id=b.room_id WHERE b.student_id=? AND r.property_id=? AND b.status IN ('confirmed','completed')", [req.session.user.id, property_id]); if (!b.length) return res.status(403).json({ error: 'Only students with a confirmed booking can review this property.' });
   try { await db.execute('INSERT INTO reviews(property_id,student_id,rating,cleanliness,security,comment) VALUES(?,?,?,?,?,?)', [property_id, req.session.user.id, numericRating, cleanliness || null, security || null, String(comment || '').trim()]); res.status(201).json({ success: true, status: 'pending' }); } catch (e) { res.status(409).json({ error: 'You have already reviewed this property.' }); }
@@ -483,6 +508,16 @@ router.post('/reports', requireAuth, async (req, res) => {
   const allowedReasons = ['fake_listing', 'misleading_price', 'safety', 'fraud', 'harassment', 'other'];
   if (!allowedReasons.includes(reason)) return res.status(400).json({ error: 'Please select a valid report reason.' });
   if (details != null && (typeof details !== 'string' || details.length > 2000)) return res.status(400).json({ error: 'Report details must be 2000 characters or fewer.' });
+  if (property_id != null) {
+    if (!Number.isSafeInteger(Number(property_id)) || Number(property_id) < 1) return res.status(400).json({ error: 'Invalid property.' });
+    const [properties] = await db.execute('SELECT id FROM properties WHERE id=?', [Number(property_id)]);
+    if (!properties.length) return res.status(404).json({ error: 'Property not found.' });
+  }
+  if (reported_user_id != null) {
+    if (!Number.isSafeInteger(Number(reported_user_id)) || Number(reported_user_id) < 1) return res.status(400).json({ error: 'Invalid reported user.' });
+    const [users] = await db.execute('SELECT id FROM users WHERE id=?', [Number(reported_user_id)]);
+    if (!users.length) return res.status(404).json({ error: 'Reported user not found.' });
+  }
   await db.execute('INSERT INTO reports(reporter_id,property_id,reported_user_id,reason,details) VALUES(?,?,?,?,?)', [req.session.user.id, property_id || null, reported_user_id || null, reason, String(details || '').trim()]);
   res.status(201).json({ success: true });
 });
@@ -493,6 +528,7 @@ router.post('/payments/report', requireAuth, async (req, res) => {
     return res.status(400).json({ error: 'Provide a valid booking and payment amount.' });
   }
   if (reference_note != null && (typeof reference_note !== 'string' || reference_note.length > 500)) return res.status(400).json({ error: 'Payment reference must be 500 characters or fewer.' });
+  if (payment_method != null && (typeof payment_method !== 'string' || payment_method.length > 80)) return res.status(400).json({ error: 'Payment method must be 80 characters or fewer.' });
   const [b] = await db.execute("SELECT b.id,p.owner_id FROM bookings b JOIN rooms r ON r.id=b.room_id JOIN properties p ON p.id=r.property_id WHERE b.id=? AND b.student_id=? AND b.status='confirmed'", [booking_id, req.session.user.id]);
   if (!b.length) return res.status(403).json({ error: 'Payment reporting is available for your confirmed booking only.' });
   await db.execute('INSERT INTO payment_records(booking_id,student_id,amount,payment_method,reference_note) VALUES(?,?,?,?,?)', [booking_id, req.session.user.id, numericAmount, payment_method || 'Direct to landlord', String(reference_note || '').trim() || null]);
@@ -504,11 +540,23 @@ router.get('/admin/overview', requireAuth, allowRoles('admin', 'moderator', 'uni
 router.get('/admin/properties', requireAuth, allowRoles('admin', 'moderator', 'university_admin'), async (req, res) => { const [rows] = await db.query("SELECT p.*,u.full_name owner_name FROM properties p JOIN users u ON u.id=p.owner_id WHERE p.listing_status<>'published' ORDER BY p.created_at"); res.json(rows); });
 router.patch('/admin/properties/:id/review', requireAuth, allowRoles('admin', 'moderator'), async (req, res) => {
   const { decision, note } = req.body; if (!['published', 'rejected', 'suspended'].includes(decision)) return res.status(400).json({ error: 'Invalid decision.' });
+  const propertyId = Number(req.params.id);
+  if (!Number.isSafeInteger(propertyId) || propertyId < 1) return res.status(400).json({ error: 'Invalid property ID.' });
+  const [property] = await db.execute('SELECT id FROM properties WHERE id=?', [propertyId]);
+  if (!property.length) return res.status(404).json({ error: 'Property not found.' });
   await db.execute(`UPDATE properties SET listing_status=?,verification_status=IF(?='published','documents_reviewed',verification_status) WHERE id=?`, [decision, decision, req.params.id]);
   await db.execute('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,details) VALUES(?,?,?,?,?)', [req.session.user.id, 'property_review', 'property', req.params.id, JSON.stringify({ decision, note })]); res.json({ success: true });
 });
 router.get('/admin/reports', requireAuth, allowRoles('admin', 'moderator'), async (req, res) => { const [rows] = await db.query('SELECT r.*,u.full_name reporter,p.title property_title FROM reports r JOIN users u ON u.id=r.reporter_id LEFT JOIN properties p ON p.id=r.property_id ORDER BY r.created_at DESC'); res.json(rows); });
-router.patch('/admin/reports/:id', requireAuth, allowRoles('admin', 'moderator'), async (req, res) => { await db.execute('UPDATE reports SET status=?,resolution_note=?,resolved_by=? WHERE id=?', [req.body.status, req.body.resolution_note || '', req.session.user.id, req.params.id]); res.json({ success: true }); });
+router.patch('/admin/reports/:id', requireAuth, allowRoles('admin', 'moderator'), async (req, res) => {
+  const reportId = Number(req.params.id);
+  if (!Number.isSafeInteger(reportId) || reportId < 1) return res.status(400).json({ error: 'Invalid report ID.' });
+  if (!['open', 'investigating', 'resolved', 'dismissed'].includes(req.body.status)) return res.status(400).json({ error: 'Invalid report status.' });
+  if (req.body.resolution_note != null && (typeof req.body.resolution_note !== 'string' || req.body.resolution_note.length > 2000)) return res.status(400).json({ error: 'Resolution note must be 2000 characters or fewer.' });
+  const [result] = await db.execute('UPDATE reports SET status=?,resolution_note=?,resolved_by=? WHERE id=?', [req.body.status, req.body.resolution_note || '', req.session.user.id, reportId]);
+  if (!result.affectedRows) return res.status(404).json({ error: 'Report not found.' });
+  res.json({ success: true });
+});
 router.get('/admin/users', requireAuth, allowRoles('admin'), async (req, res) => {
   const search = String(req.query.q || '').trim();
   const status = String(req.query.status || '').trim();
