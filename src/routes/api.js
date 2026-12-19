@@ -6,7 +6,17 @@ const { AuthCodeError, issueCode, verifyCode } = require('../services/auth-codes
 const { requireAuth, allowRoles } = require('../middleware/auth');
 const upload = require('../middleware/upload');
 const router = express.Router();
-const publicUser = u => ({ id: u.id, full_name: u.full_name, email: u.email, phone: u.phone, role: u.role, institution_id: u.institution_id, programme: u.programme, level: u.level, is_verified: !!u.is_verified, email_verified: !!u.email_verified, phone_verified: !!u.phone_verified, account_status: u.account_status, session_version: u.session_version });
+const publicUser = u => ({ id: u.id, full_name: u.full_name, email: u.email, phone: u.phone, role: u.role, institution_id: u.institution_id, student_category: u.student_category || null, guardian_name: u.guardian_name || null, guardian_phone: u.guardian_phone || null, guardian_consent: !!u.guardian_consent, programme: u.programme, level: u.level, is_verified: !!u.is_verified, email_verified: !!u.email_verified, phone_verified: !!u.phone_verified, account_status: u.account_status, session_version: u.session_version });
+const studentCategories = ['university', 'technical_university', 'shs', 'nursing', 'college_of_education', 'tvet', 'other_tertiary'];
+const institutionCategoryMatches = {
+  university: ['university'],
+  technical_university: ['technical_university'],
+  shs: ['shs'],
+  nursing: ['nursing'],
+  college_of_education: ['teacher_training', 'college_of_education'],
+  tvet: ['tvet'],
+  other_tertiary: ['other_tertiary', 'other']
+};
 const slugify = s => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const normalizePhone = value => String(value || '').replace(/[\s()-]/g, '');
 const verificationTokenHash = token => crypto.createHash('sha256').update(String(token)).digest('hex');
@@ -44,7 +54,7 @@ router.get('/institutions', async (req, res) => { const [rows] = await db.query(
 router.post('/auth/register', async (req, res) => {
   let createdUserId = null, createdVerificationToken = null;
   try {
-    const { full_name, email, phone, password, confirm_password, role = 'student', institution_id, programme, level, student_id } = req.body;
+    const { full_name, email, phone, password, confirm_password, role = 'student', institution_id, programme, level, student_id, student_category, guardian_name, guardian_phone, guardian_consent } = req.body;
     const normalizedEmail = String(email || '').trim().toLowerCase();
     if (phone !== undefined && phone !== null && phone !== '' && typeof phone !== 'string') return res.status(400).json({ error: 'Enter a valid phone number.' });
     const normalizedPhone = phone ? normalizePhone(phone) : null;
@@ -56,19 +66,32 @@ router.post('/auth/register', async (req, res) => {
       return res.status(400).json({ error: 'Use a password of 8 to 72 bytes and make sure both password fields match.' });
     }
     if (!['student', 'landlord', 'property_manager', 'guardian'].includes(role)) return res.status(400).json({ error: 'Invalid public account role.' });
+    if (role === 'student' && (!student_category || !studentCategories.includes(student_category))) return res.status(400).json({ error: 'Select a valid student category.' });
     const hasInstitution = institution_id !== undefined && institution_id !== null && institution_id !== '';
     const institutionId = hasInstitution ? Number(institution_id) : null;
     if (hasInstitution && (!Number.isSafeInteger(institutionId) || institutionId < 1)) return res.status(400).json({ error: 'Choose a valid institution.' });
     if (institutionId) {
-      const [institutions] = await db.execute('SELECT id FROM institutions WHERE id=? AND is_active=TRUE', [institutionId]);
+      const [institutions] = await db.execute('SELECT id,institution_type FROM institutions WHERE id=? AND is_active=TRUE', [institutionId]);
       if (!institutions.length) return res.status(400).json({ error: 'Choose an active institution.' });
+      if (role === 'student' && student_category) {
+        if (!studentCategories.includes(student_category)) return res.status(400).json({ error: 'Choose a valid student category.' });
+        if (!institutionCategoryMatches[student_category]?.includes(institutions[0].institution_type)) return res.status(400).json({ error: 'The selected institution does not match the selected student category.' });
+      }
+    }
+    if (role === 'student' && student_category && !studentCategories.includes(student_category)) return res.status(400).json({ error: 'Choose a valid student category.' });
+    if (role === 'student' && student_category === 'shs') {
+      if (typeof guardian_name !== 'string' || guardian_name.trim().length < 2 || typeof guardian_phone !== 'string' || !/^\+[1-9]\d{7,14}$/.test(normalizePhone(guardian_phone))) {
+        return res.status(400).json({ error: 'SHS students must provide guardian name and international-format guardian phone number.' });
+      }
+      if (guardian_consent !== true) return res.status(400).json({ error: 'Guardian consent is required for SHS account registration.' });
     }
     if (programme != null && (typeof programme !== 'string' || programme.trim().length > 160)) return res.status(400).json({ error: 'Programme must be 160 characters or fewer.' });
     if (level != null && (typeof level !== 'string' || level.trim().length > 40)) return res.status(400).json({ error: 'Academic level must be 40 characters or fewer.' });
     if (student_id != null && (typeof student_id !== 'string' || student_id.trim().length > 100)) return res.status(400).json({ error: 'Student ID must be 100 characters or fewer.' });
     const hash = await bcrypt.hash(password, 12);
     createdVerificationToken = crypto.randomBytes(32).toString('hex');
-    const [r] = await db.execute('INSERT INTO users(full_name,email,phone,password_hash,role,institution_id,programme,level,student_id,account_status,verification_token_hash) VALUES(?,?,?,?,?,?,?,?,?,"pending_verification",?)', [full_name.trim(), normalizedEmail, normalizedPhone, hash, role, institutionId, programme?.trim() || null, level?.trim() || null, student_id?.trim() || null, verificationTokenHash(createdVerificationToken)]);
+    const guardianPhone = role === 'student' && student_category === 'shs' ? normalizePhone(guardian_phone) : null;
+    const [r] = await db.execute('INSERT INTO users(full_name,email,phone,password_hash,role,institution_id,student_category,guardian_name,guardian_phone,guardian_consent,programme,level,student_id,account_status,verification_token_hash) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?, "pending_verification",?)', [full_name.trim(), normalizedEmail, normalizedPhone, hash, role, institutionId, role === 'student' ? student_category || null : null, role === 'student' && student_category === 'shs' ? guardian_name.trim() : null, guardianPhone, role === 'student' && student_category === 'shs' && guardian_consent === true, programme?.trim() || null, level?.trim() || null, student_id?.trim() || null, verificationTokenHash(createdVerificationToken)]);
     createdUserId = r.insertId;
     const [rows] = await db.execute('SELECT * FROM users WHERE id=?', [r.insertId]);
     const user = publicUser(rows[0]);
@@ -89,7 +112,7 @@ router.post('/auth/register', async (req, res) => {
 });
 router.post('/auth/login', async (req, res) => {
   try {
-    const { identifier, password, remember_me } = req.body;
+    const { identifier, password, remember_me, student_category, institution_id } = req.body;
     const normalizedIdentifier = String(identifier || '').trim().toLowerCase();
     const [rows] = await db.execute('SELECT * FROM users WHERE email=? OR phone=? LIMIT 1', [normalizedIdentifier, normalizePhone(identifier)]);
     if (!rows.length || typeof password !== 'string' || !(await bcrypt.compare(password, rows[0].password_hash))) {
@@ -97,6 +120,8 @@ router.post('/auth/login', async (req, res) => {
       return res.status(401).json({ error: 'Invalid sign-in details.' });
     }
     const row = rows[0];
+    if (row.role === 'student' && student_category && student_category !== row.student_category) return res.status(403).json({ error: 'The selected student category does not match this account.' });
+    if (row.role === 'student' && institution_id && Number(institution_id) !== row.institution_id) return res.status(403).json({ error: 'The selected institution does not match this account.' });
     if (row.account_status === 'suspended' || !row.is_active) return res.status(403).json({ error: 'This account cannot sign in. Contact support if you need help.' });
     if (row.account_status !== 'active' || !row.email_verified || (row.phone && !row.phone_verified)) {
       const verificationToken = await createVerificationToken(row.id);
@@ -225,6 +250,18 @@ router.patch('/profile', requireAuth, async (req, res) => {
     const submitted = req.body.phone ? normalizePhone(req.body.phone) : null;
     if (submitted !== rows[0]?.phone) return res.status(400).json({ error: 'Phone number changes require verification. Contact support to update your verified number.' });
     req.body.phone = submitted;
+  }
+  if (fields.includes('institution_id')) {
+    const institutionId = req.body.institution_id === '' || req.body.institution_id == null ? null : Number(req.body.institution_id);
+    if (institutionId != null) {
+      if (!Number.isSafeInteger(institutionId) || institutionId < 1) return res.status(400).json({ error: 'Choose a valid institution.' });
+      const [institutions] = await db.execute('SELECT institution_type FROM institutions WHERE id=? AND is_active=TRUE', [institutionId]);
+      if (!institutions.length) return res.status(400).json({ error: 'Choose an active institution.' });
+      const [account] = await db.execute('SELECT student_category FROM users WHERE id=?', [req.session.user.id]);
+      const category = account[0]?.student_category;
+      if (category && !institutionCategoryMatches[category]?.includes(institutions[0].institution_type)) return res.status(400).json({ error: 'The institution does not match your student category.' });
+    }
+    req.body.institution_id = institutionId;
   }
   const vals = fields.map(k => req.body[k]); await db.execute(`UPDATE users SET ${fields.map(k => `${k}=?`).join(',')} WHERE id=?`, [...vals, req.session.user.id]);
   const [rows] = await db.execute('SELECT * FROM users WHERE id=?', [req.session.user.id]); req.session.user = publicUser(rows[0]); res.json({ user: req.session.user });
@@ -485,7 +522,7 @@ router.get('/admin/users', requireAuth, allowRoles('admin'), async (req, res) =>
     where.push('account_status=?');
     args.push(status);
   }
-  const sql = `SELECT id,full_name,email,phone,role,is_verified,is_active,email_verified,phone_verified,account_status,created_at FROM users${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at DESC LIMIT 300`;
+  const sql = `SELECT id,full_name,email,phone,role,student_category,guardian_name,guardian_phone,guardian_consent,is_verified,is_active,email_verified,phone_verified,account_status,created_at FROM users${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at DESC LIMIT 300`;
   const [rows] = await db.query(sql, args);
   res.json(rows);
 });

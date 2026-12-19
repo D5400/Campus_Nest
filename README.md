@@ -82,6 +82,14 @@ npm run admin -- reactivate student@example.com --acting-email your-email@exampl
 npm run admin -- generate-otp student@example.com --acting-email your-email@example.com
 ```
 
+## 4.2 Student category adaptation
+
+Student registration requires a category: university, technical university, SHS, nursing and midwifery, college of education, TVET, or other tertiary institution. The selected category and institution are stored on the user account. The browser applies a reusable theme and category-specific welcome text from `public/institution-themes.js`.
+
+SHS registration requires guardian name and international-format guardian phone, plus an explicit guardian-consent checkbox. The account does not expose guardian details publicly. Login category and institution selections must match the registered account.
+
+Run `database/migrations/001_auth_upgrade.sql` for existing databases. It now adds the category and guardian columns. For new databases, `database/schema.sql` includes the fields directly.
+
 ## 5. Add institutions
 The repeatable `npm run seed:institutions` command imports public university and SHS directory entries. Add or correct institutions manually when needed:
 

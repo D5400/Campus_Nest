@@ -59,40 +59,55 @@ if (authPage === 'register') {
   const institutionSelect = document.querySelector('#institutionSelect');
   const institutionSearch = document.querySelector('#institutionSearch');
   const institutionMessage = document.querySelector('#institutionMessage');
+  const categorySelect = document.querySelector('#registerCategory');
+  const guardianFields = document.querySelector('#guardianFields');
+  const categoryTypes = {
+    university: ['university'],
+    technical_university: ['technical_university'],
+    shs: ['shs'],
+    nursing: ['nursing'],
+    college_of_education: ['teacher_training', 'college_of_education'],
+    tvet: ['tvet'],
+    other_tertiary: ['other_tertiary', 'other']
+  };
+  let institutions = [];
   authApi('/institutions').then(rows => {
-    const groups = [
-      { label: 'Universities', types: ['university', 'technical_university'] },
-      { label: 'Senior High Schools (SHS)', types: ['shs'] },
-      { label: 'Other institutions', types: [] }
-    ];
-    for (const group of groups) {
-      const entries = rows.filter(row => group.types.length
-        ? group.types.includes(row.institution_type)
-        : !['university', 'technical_university', 'shs'].includes(row.institution_type));
-      if (!entries.length) continue;
-      const optgroup = document.createElement('optgroup');
-      optgroup.label = group.label;
-      for (const row of entries) {
+    institutions = rows;
+    const loginInstitution = document.querySelector('#loginInstitution');
+    loginInstitution.innerHTML = '<option value="">Not specified</option>' + rows.map(row => {
+      const location = [row.town, row.region].filter(Boolean).join(', ');
+      return `<option value="${row.id}">${row.name}${location ? ` — ${location}` : ''}</option>`;
+    }).join('');
+    function refreshInstitutions() {
+      const category = categorySelect.value;
+      const allowedTypes = categoryTypes[category] || null;
+      const matching = allowedTypes ? rows.filter(row => allowedTypes.includes(row.institution_type)) : rows;
+      institutionSelect.innerHTML = '<option value="">Select an institution</option>' + matching.map(row => {
         const location = [row.town, row.region].filter(Boolean).join(', ');
-        optgroup.appendChild(new Option(location ? `${row.name} — ${location}` : row.name, row.id));
-      }
-      institutionSelect.appendChild(optgroup);
+        return `<option value="${row.id}">${row.name}${location ? ` — ${location}` : ''}</option>`;
+      }).join('');
+      institutionMessage.textContent = matching.length
+        ? `${matching.length} matching institution${matching.length === 1 ? '' : 's'} available.`
+        : 'No institutions are loaded for this category yet.';
     }
+    categorySelect.addEventListener('change', () => {
+      guardianFields.classList.toggle('hidden', categorySelect.value !== 'shs');
+      for (const field of guardianFields.querySelectorAll('input')) field.required = categorySelect.value === 'shs';
+      if (window.CampusNestThemes) window.CampusNestThemes.apply(categorySelect.value);
+      refreshInstitutions();
+    });
+    refreshInstitutions();
     institutionMessage.textContent = rows.length
       ? `${rows.length} institutions available. Search by name.`
       : 'No institutions are loaded yet. Run npm run seed:institutions, then refresh this page.';
     institutionSearch.addEventListener('input', () => {
       const query = institutionSearch.value.trim().toLocaleLowerCase();
       let matches = 0;
-      for (const group of institutionSelect.querySelectorAll('optgroup')) {
-        let groupMatches = 0;
-        for (const option of group.options) {
-          const visible = !query || option.textContent.toLocaleLowerCase().includes(query);
-          option.hidden = !visible;
-          if (visible) groupMatches++;
-        }
-        group.hidden = groupMatches === 0;
-        matches += groupMatches;
+      for (const option of institutionSelect.options) {
+        if (!option.value) continue;
+        const visible = !query || option.textContent.toLocaleLowerCase().includes(query);
+        option.hidden = !visible;
+        if (visible) matches++;
       }
       institutionMessage.textContent = matches
         ? `${matches} matching institution${matches === 1 ? '' : 's'}.`
@@ -107,6 +122,13 @@ if (authPage === 'login') {
   const params = new URLSearchParams(location.search);
   if (params.get('verified') === '1') document.querySelector('#loginMessage').textContent = 'Your account is verified. Sign in to continue.';
   if (params.get('reset') === 'success') document.querySelector('#loginMessage').textContent = 'Password updated. Sign in with your new password.';
+  const loginCategory = document.querySelector('#loginCategory');
+  loginCategory.addEventListener('change', () => {
+    if (window.CampusNestThemes) {
+      const theme = window.CampusNestThemes.apply(loginCategory.value);
+      document.querySelector('#authTitle').textContent = theme.headline;
+    }
+  });
   document.querySelector('#loginForm').addEventListener('submit', async event => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -128,10 +150,21 @@ if (authPage === 'login') {
 }
 
 if (authPage === 'register') {
+  const registerRole = document.querySelector('#registerForm [name="role"]');
+  const applyRoleFields = () => {
+    const student = registerRole.value === 'student';
+    document.querySelector('#registerCategory').disabled = !student;
+    document.querySelector('#institutionSelect').disabled = !student;
+  };
+  applyRoleFields();
+  registerRole.addEventListener('change', () => {
+    applyRoleFields();
+  });
   document.querySelector('#registerForm').addEventListener('submit', async event => {
     event.preventDefault();
     const form = event.currentTarget;
     const data = Object.fromEntries(new FormData(form));
+    data.guardian_consent = form.elements.guardian_consent?.checked === true;
     const message = document.querySelector('#registerMessage');
     if (data.password !== data.confirm_password) {
       message.textContent = 'Your passwords do not match.';

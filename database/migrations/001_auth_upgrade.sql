@@ -47,3 +47,12 @@ CREATE TABLE IF NOT EXISTS auth_codes (
 
 ALTER TABLE roommate_profiles
   ADD COLUMN IF NOT EXISTS created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP;
+
+ALTER TABLE institutions
+  MODIFY institution_type ENUM('university','technical_university','shs','tvet','tvET','nursing','teacher_training','college_of_education','other_tertiary','other') DEFAULT 'university';
+
+ALTER TABLE users
+  ADD COLUMN student_category ENUM('university','technical_university','shs','nursing','college_of_education','tvet','other_tertiary') NULL AFTER institution_id,
+  ADD COLUMN guardian_name VARCHAR(160) NULL AFTER student_category,
+  ADD COLUMN guardian_phone VARCHAR(30) NULL AFTER guardian_name,
+  ADD COLUMN guardian_consent BOOLEAN NOT NULL DEFAULT FALSE AFTER guardian_phone;

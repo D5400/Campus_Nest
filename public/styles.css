@@ -1,4 +1,9 @@
 :root {
+    --primary-color: #1f6b50;
+    --secondary-color: #ffffff;
+    --accent-color: #dcece3;
+    --background-color: #f4f7f4;
+    --text-color: #172522;
     --ink: #172522;
     --muted: #687773;
     --line: #e4ebe7;
@@ -1842,4 +1847,34 @@ main > section[hidden] {
     .dash-panel {
         overflow: auto
     }
+}
+
+body[data-category] .auth-shell {
+    background: linear-gradient(145deg, var(--background-color), #fff);
+}
+
+body[data-category] .brand-mark,
+body[data-category] .btn-primary,
+body[data-category] .avatar-large {
+    background: var(--primary-color);
+}
+
+body[data-category] .brand-accent,
+body[data-category] .eyebrow,
+body[data-category] .dash-sidebar nav a.active {
+    color: var(--primary-color);
+}
+
+body[data-category] .dash-sidebar nav a.active {
+    background: var(--accent-color);
+}
+
+.guardian-fields {
+    grid-column: 1 / -1;
+    display: grid;
+    gap: 14px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 14px;
+    background: var(--background-color);
 }

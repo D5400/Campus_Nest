@@ -9,6 +9,8 @@
     <p id="authMessage" class="form-message" role="status"></p>
     <section class="auth-stage" id="loginStage">
       <form id="loginForm" class="auth-form">
+        <label>Student category <small>Optional, must match your account.</small><select name="student_category" id="loginCategory"><option value="">Not specified</option><option value="university">University</option><option value="technical_university">Technical University</option><option value="shs">Senior High School (SHS)</option><option value="nursing">Nursing and Midwifery Training College</option><option value="college_of_education">College of Education</option><option value="tvet">Technical and Vocational Institution</option><option value="other_tertiary">Other Tertiary Institution</option></select></label>
+        <label>Institution <small>Optional</small><select name="institution_id" id="loginInstitution"><option value="">Not specified</option></select></label>
         <label>Email or phone number<input name="identifier" required autocomplete="username" placeholder="you@example.com or +233201234567"></label>
         <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
         <label class="remember-control"><input type="checkbox" name="remember_me"><span>Remember me on this device</span></label>
@@ -23,9 +25,15 @@
         <label>Email address<input name="email" type="email" required maxlength="190" autocomplete="email"></label>
         <label>Phone number <small>Optional; use international format such as +233201234567.</small><input name="phone" type="tel" autocomplete="tel" placeholder="+233201234567" pattern="\+[1-9][0-9]{7,14}"></label>
         <label>Account type<select name="role" required><option value="student">Student</option><option value="landlord">Landlord / Property owner</option><option value="property_manager">Property manager</option><option value="guardian">Parent / Guardian</option></select></label>
-        <label>Institution <small>Optional</small><input id="institutionSearch" type="search" autocomplete="off" placeholder="Search universities and SHS" aria-controls="institutionSelect"></label>
-        <label for="institutionSelect">University or SHS<select name="institution_id" id="institutionSelect"><option value="">Select an institution</option></select></label>
+        <label for="registerCategory">Student category<select name="student_category" id="registerCategory"><option value="">Select category</option><option value="university">University</option><option value="technical_university">Technical University</option><option value="shs">Senior High School (SHS)</option><option value="nursing">Nursing and Midwifery Training College</option><option value="college_of_education">College of Education</option><option value="tvet">Technical and Vocational Institution</option><option value="other_tertiary">Other Tertiary Institution</option></select></label>
+        <label>Institution <small>Required for students</small><input id="institutionSearch" type="search" autocomplete="off" placeholder="Search institutions" aria-controls="institutionSelect"></label>
+        <label for="institutionSelect">Institution<select name="institution_id" id="institutionSelect"><option value="">Select an institution</option></select></label>
         <p id="institutionMessage" class="institution-message" role="status" aria-live="polite"></p>
+        <div id="guardianFields" class="guardian-fields hidden">
+          <label>Guardian / parent full name<input name="guardian_name" maxlength="160"></label>
+          <label>Guardian / parent phone<input name="guardian_phone" type="tel" placeholder="+233201234567" pattern="\+[1-9][0-9]{7,14}"></label>
+          <label class="remember-control"><input type="checkbox" name="guardian_consent" value="true"><span>I confirm guardian consent for this student account.</span></label>
+        </div>
         <label>Programme <small>Optional</small><input name="programme" maxlength="160"></label>
         <label>Academic level <small>Optional</small><input name="level" maxlength="40"></label>
         <label>Password <small>At least 8 characters</small><input name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password"></label>
