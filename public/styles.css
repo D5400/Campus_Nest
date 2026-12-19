@@ -48,7 +48,7 @@ button {
 }
 
 .site-header {
-    height: 82px;
+    height: 76px;
     padding: 0 max(5vw, 24px);
     display: flex;
     align-items: center;
@@ -57,7 +57,25 @@ button {
     background: #fff;
     position: sticky;
     top: 0;
-    z-index: 20
+    z-index: 20;
+    transition: height .22s ease, box-shadow .22s ease, background .22s ease
+}
+
+.site-header.scrolled {
+    height: 68px;
+    background: rgba(255, 255, 255, .94);
+    box-shadow: 0 10px 35px rgba(18, 44, 34, .08);
+    backdrop-filter: blur(14px)
+}
+
+.nav-progress {
+    position: absolute;
+    left: 0;
+    bottom: -1px;
+    height: 2px;
+    width: 0;
+    background: linear-gradient(90deg, var(--green), #73a88c);
+    transition: width .08s linear
 }
 
 .brand {
@@ -94,9 +112,43 @@ button {
 
 .site-header nav {
     display: flex;
-    gap: 32px;
+    align-items: center;
+    gap: 5px;
     font-size: 13px;
     color: #52625d
+}
+
+.site-header nav a {
+    position: relative;
+    padding: 11px 12px;
+    border-radius: 8px;
+    transition: color .18s ease, background .18s ease
+}
+
+.site-header nav a::after {
+    content: "";
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 4px;
+    height: 2px;
+    border-radius: 999px;
+    background: var(--green);
+    transform: scaleX(0);
+    transition: transform .18s ease
+}
+
+.site-header nav a:hover {
+    background: #f3f7f4
+}
+
+.site-header nav a[aria-current="page"] {
+    color: var(--green);
+    background: #edf5f0
+}
+
+.site-header nav a[aria-current="page"]::after {
+    transform: scaleX(1)
 }
 
 .site-header nav a:hover,
@@ -113,6 +165,19 @@ button {
     display: flex;
     gap: 10px;
     align-items: center
+}
+
+.header-account {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 1px solid #dce8e1;
+    background: #edf5f0;
+    color: var(--green);
+    font-size: 12px;
+    font-weight: 800;
+    display: grid;
+    place-items: center
 }
 
 .btn {
@@ -181,7 +246,59 @@ button {
     display: none;
     border: 0;
     background: none;
-    font-size: 22px
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    padding: 9px
+}
+
+.menu-toggle-lines,
+.menu-toggle-lines::before,
+.menu-toggle-lines::after {
+    display: block;
+    width: 22px;
+    height: 2px;
+    border-radius: 999px;
+    background: var(--ink);
+    transition: transform .22s ease, opacity .22s ease
+}
+
+.menu-toggle-lines {
+    position: relative;
+    margin: 10px auto
+}
+
+.menu-toggle-lines::before,
+.menu-toggle-lines::after {
+    content: "";
+    position: absolute;
+    left: 0
+}
+
+.menu-toggle-lines::before {
+    top: -7px
+}
+
+.menu-toggle-lines::after {
+    top: 7px
+}
+
+.menu-toggle[aria-expanded="true"] .menu-toggle-lines {
+    background: transparent
+}
+
+.menu-toggle[aria-expanded="true"] .menu-toggle-lines::before {
+    top: 0;
+    transform: rotate(45deg)
+}
+
+.menu-toggle[aria-expanded="true"] .menu-toggle-lines::after {
+    top: 0;
+    transform: rotate(-45deg)
+}
+
+.nav-backdrop {
+    display: none
 }
 
 .hero {
@@ -937,18 +1054,40 @@ main > section[hidden] {
 
     .site-header nav {
         display: none;
-        position: absolute;
+        position: fixed;
         top: 68px;
-        left: 0;
-        right: 0;
+        left: 12px;
+        right: 12px;
         background: white;
-        padding: 18px;
+        padding: 10px;
         box-shadow: var(--shadow);
-        flex-direction: column
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        flex-direction: column;
+        gap: 3px;
+        z-index: 22
     }
 
     .site-header nav.open {
         display: flex
+    }
+
+    .site-header nav a {
+        width: 100%;
+        padding: 13px 14px
+    }
+
+    .site-header nav a::after {
+        display: none
+    }
+
+    .nav-backdrop.open {
+        display: block;
+        position: fixed;
+        inset: 68px 0 0;
+        background: rgba(10, 25, 20, .28);
+        backdrop-filter: blur(3px);
+        z-index: 21
     }
 
     .header-actions .btn {
