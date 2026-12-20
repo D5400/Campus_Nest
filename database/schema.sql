@@ -4,7 +4,7 @@ USE campus_nest;
 CREATE TABLE IF NOT EXISTS institutions (
  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
  name VARCHAR(180) NOT NULL,
- institution_type ENUM('university','technical_university','shs','tvet','tvET','nursing','teacher_training','college_of_education','other_tertiary','other') DEFAULT 'university',
+ institution_type ENUM('university','technical_university','shs','tvet','nursing','teacher_training','college_of_education','other_tertiary','other') DEFAULT 'university',
  region VARCHAR(100), town VARCHAR(120), website VARCHAR(255),
  is_active BOOLEAN NOT NULL DEFAULT TRUE,
  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,

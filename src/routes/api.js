@@ -2,10 +2,11 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const db = require('../db');
-const { AuthCodeError, issueCode, verifyCode } = require('../services/auth-codes');
+const { AuthCodeError, issueCode, verifyCode, getDeliveryMode } = require('../services/auth-codes');
 const { requireAuth, allowRoles } = require('../middleware/auth');
 const upload = require('../middleware/upload');
 const router = express.Router();
+const phoneVerificationEnabled = () => process.env.SMS_ENABLED !== 'false';
 const publicUser = u => ({ id: u.id, full_name: u.full_name, email: u.email, phone: u.phone, role: u.role, institution_id: u.institution_id, student_category: u.student_category || null, guardian_name: u.guardian_name || null, guardian_phone: u.guardian_phone || null, guardian_consent: !!u.guardian_consent, programme: u.programme, level: u.level, is_verified: !!u.is_verified, email_verified: !!u.email_verified, phone_verified: !!u.phone_verified, account_status: u.account_status, session_version: u.session_version });
 const studentCategories = ['university', 'technical_university', 'shs', 'nursing', 'college_of_education', 'tvet', 'other_tertiary'];
 const institutionCategoryMatches = {
@@ -96,9 +97,22 @@ router.post('/auth/register', async (req, res) => {
     const [rows] = await db.execute('SELECT * FROM users WHERE id=?', [r.insertId]);
     const user = publicUser(rows[0]);
     await auditAuth(req, 'auth_registered', user.id, { role });
-    const emailDelivery = await issueCode({ userId: user.id, purpose: 'email_verification', channel: 'email' });
-    const phoneDelivery = normalizedPhone ? await issueCode({ userId: user.id, purpose: 'phone_verification', channel: 'phone' }) : null;
-    res.status(201).json({ user_id: user.id, verification_token: createdVerificationToken, account_status: user.account_status, verification: { email_required: true, phone_required: !!normalizedPhone, email: emailDelivery, phone: phoneDelivery }, message: 'Account created. Verify your contact details before signing in.' });
+    const phoneRequired = !!normalizedPhone && phoneVerificationEnabled();
+    const verification = { email_required: true, phone_required: phoneRequired };
+    const deliveryErrors = [];
+    for (const [channel, purpose] of [['email', 'email_verification'], ...(phoneRequired ? [['phone', 'phone_verification']] : [])]) {
+      try {
+        verification[channel] = await issueCode({ userId: user.id, purpose, channel });
+      } catch (deliveryError) {
+        if (deliveryError instanceof AuthCodeError) throw deliveryError;
+        console.error(`Verification ${channel} delivery failed:`, deliveryError.message);
+        verification[channel] = { delivery_mode: getDeliveryMode(channel), error: 'delivery_failed' };
+        deliveryErrors.push(channel);
+      }
+    }
+    const response = { user_id: user.id, verification_token: createdVerificationToken, account_status: user.account_status, verification, message: 'Account created. Verify your contact details before signing in.' };
+    if (deliveryErrors.length) return res.status(503).json({ ...response, error: 'Your account was created, but one or more verification messages could not be delivered. Check the email/SMS delivery settings and resend the code.', delivery_errors: deliveryErrors });
+    res.status(201).json(response);
   } catch (error) {
     if (error.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'An account with this email address or phone number already exists.' });
     if (error instanceof AuthCodeError) return res.status(error.status).json({ error: error.message, user_id: createdUserId, verification_token: createdVerificationToken });
@@ -123,10 +137,14 @@ router.post('/auth/login', async (req, res) => {
     if (row.role === 'student' && student_category && student_category !== row.student_category) return res.status(403).json({ error: 'The selected student category does not match this account.' });
     if (row.role === 'student' && institution_id && Number(institution_id) !== row.institution_id) return res.status(403).json({ error: 'The selected institution does not match this account.' });
     if (row.account_status === 'suspended' || !row.is_active) return res.status(403).json({ error: 'This account cannot sign in. Contact support if you need help.' });
-    if (row.account_status !== 'active' || !row.email_verified || (row.phone && !row.phone_verified)) {
+    if (!phoneVerificationEnabled() && row.email_verified && row.account_status === 'pending_verification') {
+      await db.execute("UPDATE users SET account_status='active',verification_token_hash=NULL WHERE id=? AND is_active=TRUE", [row.id]);
+      row.account_status = 'active';
+    }
+    if (row.account_status !== 'active' || !row.email_verified || (phoneVerificationEnabled() && row.phone && !row.phone_verified)) {
       const verificationToken = await createVerificationToken(row.id);
       await auditAuth(req, 'auth_verification_required', row.id);
-      return res.status(403).json({ error: 'Verify your account before signing in.', verification_required: true, user_id: row.id, verification_token: verificationToken, email_verified: !!row.email_verified, phone_required: !!row.phone, phone_verified: !!row.phone_verified });
+      return res.status(403).json({ error: 'Verify your account before signing in.', verification_required: true, user_id: row.id, verification_token: verificationToken, email_verified: !!row.email_verified, phone_required: phoneVerificationEnabled() && !!row.phone, phone_verified: !!row.phone_verified });
     }
     await db.execute('UPDATE users SET last_login_at=CURRENT_TIMESTAMP WHERE id=?', [row.id]);
     const user = publicUser({ ...row, last_login_at: new Date() });
@@ -148,10 +166,11 @@ router.post('/auth/verify-email', async (req, res) => {
     const result = await verifyCode({ userId, purpose: 'email_verification', channel: 'email', code });
     if (result.error) { await auditAuth(req, 'auth_email_verification_failed', userId); return res.status(result.status).json({ error: result.error }); }
     await auditAuth(req, 'auth_email_verified', userId);
-    res.json({ success: true, account_status: result.user.account_status, email_verified: !!result.user.email_verified, phone_required: !!result.user.phone, phone_verified: !!result.user.phone_verified });
+    res.json({ success: true, account_status: result.user.account_status, email_verified: !!result.user.email_verified, phone_required: phoneVerificationEnabled() && !!result.user.phone, phone_verified: !!result.user.phone_verified, delivery_modes: { email: getDeliveryMode('email'), phone: getDeliveryMode('phone') } });
   } catch (error) { console.error('Email verification failed:', error); res.status(500).json({ error: 'Could not verify the email code.' }); }
 });
 router.post('/auth/verify-phone', async (req, res) => {
+  if (!phoneVerificationEnabled()) return res.status(400).json({ error: 'Phone verification is disabled for this installation.' });
   const userId = Number(req.body.user_id), code = String(req.body.code || ''), token = req.body.verification_token;
   if (!Number.isSafeInteger(userId) || userId < 1 || !/^\d{6}$/.test(code)) return res.status(400).json({ error: 'Enter the six-digit code sent to your phone.' });
   try {
@@ -159,18 +178,22 @@ router.post('/auth/verify-phone', async (req, res) => {
     const result = await verifyCode({ userId, purpose: 'phone_verification', channel: 'phone', code });
     if (result.error) { await auditAuth(req, 'auth_phone_verification_failed', userId); return res.status(result.status).json({ error: result.error }); }
     await auditAuth(req, 'auth_phone_verified', userId);
-    res.json({ success: true, account_status: result.user.account_status, email_verified: !!result.user.email_verified, phone_required: !!result.user.phone, phone_verified: !!result.user.phone_verified });
+    res.json({ success: true, account_status: result.user.account_status, email_verified: !!result.user.email_verified, phone_required: phoneVerificationEnabled() && !!result.user.phone, phone_verified: !!result.user.phone_verified, delivery_modes: { email: getDeliveryMode('email'), phone: getDeliveryMode('phone') } });
   } catch (error) { console.error('Phone verification failed:', error); res.status(500).json({ error: 'Could not verify the phone code.' }); }
 });
 router.post('/auth/resend-otp', async (req, res) => {
   const userId = Number(req.body.user_id), channel = req.body.channel, token = req.body.verification_token;
   if (!Number.isSafeInteger(userId) || userId < 1 || !['email', 'phone'].includes(channel)) return res.status(400).json({ error: 'Choose a valid verification method.' });
+  if (channel === 'phone' && !phoneVerificationEnabled()) return res.status(400).json({ error: 'SMS verification is disabled for this installation.' });
   try {
     if (!await hasVerificationToken(userId, token)) return res.status(401).json({ error: 'Verification session expired. Sign in again to continue verification.' });
     const purpose = channel === 'email' ? 'email_verification' : 'phone_verification';
     const delivery = await issueCode({ userId, purpose, channel });
     await auditAuth(req, 'auth_code_resent', userId, { channel });
-    res.json({ success: true, ...delivery, message: `A new code was sent to your ${channel}.` });
+    const message = delivery.delivery_mode === 'development_terminal'
+      ? 'Development mode: the code was written to the server terminal, not sent to your contact method.'
+      : `A new code was sent to your ${channel}.`;
+    res.json({ success: true, ...delivery, message });
   } catch (error) {
     if (error instanceof AuthCodeError) return res.status(error.status).json({ error: error.message });
     console.error('OTP resend failed:', error); res.status(503).json({ error: 'Could not send a new code. Check the provider configuration and try again later.' });
@@ -183,7 +206,13 @@ router.get('/auth/verification-status', async (req, res) => {
     if (!await hasVerificationToken(userId, req.get('X-Verification-Token'))) return res.status(401).json({ error: 'Verification session expired. Sign in again to continue verification.' });
     const [rows] = await db.execute('SELECT email_verified,phone,phone_verified,account_status FROM users WHERE id=?', [userId]);
     if (!rows.length) return res.status(404).json({ error: 'Verification status is unavailable.' });
-    res.json({ email_verified: !!rows[0].email_verified, phone_required: !!rows[0].phone, phone_verified: !!rows[0].phone_verified, account_status: rows[0].account_status });
+    res.json({
+      email_verified: !!rows[0].email_verified,
+      phone_required: phoneVerificationEnabled() && !!rows[0].phone,
+      phone_verified: !!rows[0].phone_verified,
+      account_status: rows[0].account_status,
+      delivery_modes: { email: getDeliveryMode('email'), phone: getDeliveryMode('phone') }
+    });
   } catch (error) { console.error('Verification status lookup failed:', error); res.status(500).json({ error: 'Could not load verification status.' }); }
 });
 router.post('/auth/forgot-password', async (req, res) => {
@@ -583,8 +612,8 @@ router.patch('/admin/users/:id', requireAuth, allowRoles('admin'), async (req, r
   const fields = [], values = [];
   if ('is_active' in req.body) {
     if (typeof req.body.is_active !== 'boolean') return res.status(400).json({ error: 'is_active must be a boolean.' });
-    fields.push('is_active=?', 'session_version=session_version+1', "account_status=CASE WHEN ?=FALSE THEN 'suspended' WHEN email_verified=TRUE AND (phone IS NULL OR phone_verified=TRUE) THEN 'active' ELSE 'pending_verification' END");
-    values.push(req.body.is_active, req.body.is_active);
+    fields.push('is_active=?', 'session_version=session_version+1', "account_status=CASE WHEN ?=FALSE THEN 'suspended' WHEN email_verified=TRUE AND (?=TRUE OR phone IS NULL OR phone_verified=TRUE) THEN 'active' ELSE 'pending_verification' END");
+    values.push(req.body.is_active, req.body.is_active, !phoneVerificationEnabled());
   }
   if ('is_verified' in req.body) { if (typeof req.body.is_verified !== 'boolean') return res.status(400).json({ error: 'is_verified must be a boolean.' }); fields.push('is_verified=?'); values.push(req.body.is_verified); }
   if ('role' in req.body) {

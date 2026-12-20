@@ -19,33 +19,48 @@ function hashCode(code) {
   return crypto.createHmac('sha256', secret).update(code).digest('hex');
 }
 
+function getDeliveryMode(channel) {
+  if (channel === 'phone' && process.env.SMS_ENABLED === 'false') return 'disabled';
+  if (process.env.NODE_ENV !== 'production' && process.env.DEV_OTP_MODE === 'true') return 'development_terminal';
+  if (channel === 'email' && process.env.EMAIL_PROVIDER === 'resend' && process.env.RESEND_API_KEY && process.env.RESEND_FROM) return 'resend';
+  if (channel === 'email' && (!process.env.EMAIL_PROVIDER || process.env.EMAIL_PROVIDER === 'smtp') && ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASSWORD', 'SMTP_FROM'].every(key => process.env[key])) return 'smtp';
+  if (channel === 'phone' && ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_FROM_NUMBER'].every(key => process.env[key])) return 'twilio';
+  return 'unconfigured';
+}
+
 async function deliverCode(channel, destination, code, purpose) {
-  if (process.env.DEV_OTP_MODE === 'true') {
-    if (process.env.NODE_ENV === 'production') throw new Error('Development OTP mode is forbidden in production.');
+  const deliveryMode = getDeliveryMode(channel);
+  if (deliveryMode === 'development_terminal') {
     console.info(`[Campus Nest DEV OTP] ${purpose} for ${destination}: ${code}`);
     return;
   }
 
   const reset = purpose === 'password_reset';
   if (channel === 'email') {
-    const required = ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASSWORD', 'SMTP_FROM'];
-    if (required.some(key => !process.env[key])) throw new Error('SMTP delivery is not configured.');
+    const subject = reset ? 'Campus Nest password reset code' : 'Campus Nest verification code';
+    const text = `Your Campus Nest ${reset ? 'password reset' : 'verification'} code is ${code}. It expires in ${CODE_TTL_MINUTES} minutes. If you did not request this, ignore this message.`;
+    const html = `<p>Your Campus Nest ${reset ? 'password reset' : 'verification'} code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px">${code}</p><p>It expires in ${CODE_TTL_MINUTES} minutes. If you did not request this, ignore this message.</p>`;
+    if (deliveryMode === 'resend') {
+      const response = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from: process.env.RESEND_FROM, to: [destination], subject, text, html })
+      });
+      if (!response.ok) throw new Error(`Resend email provider returned HTTP ${response.status}.`);
+      return;
+    }
+    if (deliveryMode !== 'smtp') throw new Error('Email delivery is not configured.');
     const transport = nodemailer.createTransport({
       host: process.env.SMTP_HOST,
       port: Number(process.env.SMTP_PORT || 587),
       secure: process.env.SMTP_SECURE === 'true',
       auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD }
     });
-    await transport.sendMail({
-      from: process.env.SMTP_FROM,
-      to: destination,
-      subject: reset ? 'Campus Nest password reset code' : 'Campus Nest verification code',
-      text: `Your Campus Nest ${reset ? 'password reset' : 'verification'} code is ${code}. It expires in ${CODE_TTL_MINUTES} minutes. If you did not request this, ignore this message.`,
-      html: `<p>Your Campus Nest ${reset ? 'password reset' : 'verification'} code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px">${code}</p><p>It expires in ${CODE_TTL_MINUTES} minutes. If you did not request this, ignore this message.</p>`
-    });
+    await transport.sendMail({ from: process.env.SMTP_FROM, to: destination, subject, text, html });
     return;
   }
 
+  if (deliveryMode === 'disabled') throw new Error('SMS delivery is disabled.');
   const { TWILIO_ACCOUNT_SID: sid, TWILIO_AUTH_TOKEN: token, TWILIO_FROM_NUMBER: from } = process.env;
   if (!sid || !token || !from) throw new Error('Twilio SMS delivery is not configured.');
   const body = new URLSearchParams({
@@ -86,10 +101,10 @@ async function issueCode({ userId, purpose, channel }) {
   try {
     await deliverCode(channel, result.destination, result.code, purpose);
   } catch (error) {
-    await db.execute('UPDATE auth_codes SET consumed_at=CURRENT_TIMESTAMP WHERE id=?', [result.id]);
+    await db.execute('DELETE FROM auth_codes WHERE id=?', [result.id]);
     throw error;
   }
-  return { expires_in_seconds: CODE_TTL_MINUTES * 60, resend_after_seconds: RESEND_COOLDOWN_SECONDS };
+  return { expires_in_seconds: CODE_TTL_MINUTES * 60, resend_after_seconds: RESEND_COOLDOWN_SECONDS, delivery_mode: getDeliveryMode(channel) };
 }
 
 async function verifyCode({ userId, purpose, channel, code, passwordHash }) {
@@ -114,7 +129,8 @@ async function verifyCode({ userId, purpose, channel, code, passwordHash }) {
 
     await connection.execute('UPDATE auth_codes SET consumed_at=CURRENT_TIMESTAMP WHERE id=?', [otp.id]);
     if (purpose === 'email_verification') {
-      await connection.execute("UPDATE users SET email_verified=TRUE,account_status=IF(phone IS NULL OR phone_verified=TRUE,'active','pending_verification'),verification_token_hash=IF(phone IS NULL OR phone_verified=TRUE,NULL,verification_token_hash) WHERE id=?", [userId]);
+      const phoneVerificationDisabled = process.env.SMS_ENABLED === 'false';
+      await connection.execute("UPDATE users SET email_verified=TRUE,account_status=IF(?=TRUE OR phone IS NULL OR phone_verified=TRUE,'active','pending_verification'),verification_token_hash=IF(?=TRUE OR phone IS NULL OR phone_verified=TRUE,NULL,verification_token_hash) WHERE id=?", [phoneVerificationDisabled, phoneVerificationDisabled, userId]);
     } else if (purpose === 'phone_verification') {
       await connection.execute("UPDATE users SET phone_verified=TRUE,account_status=IF(email_verified=TRUE,'active','pending_verification'),verification_token_hash=IF(email_verified=TRUE,NULL,verification_token_hash) WHERE id=?", [userId]);
     } else {
@@ -126,4 +142,4 @@ async function verifyCode({ userId, purpose, channel, code, passwordHash }) {
   });
 }
 
-module.exports = { AuthCodeError, issueCode, verifyCode, hashCode };
+module.exports = { AuthCodeError, issueCode, verifyCode, hashCode, getDeliveryMode };

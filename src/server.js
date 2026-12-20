@@ -23,7 +23,7 @@ if (process.env.TRUST_PROXY === 'true') app.set('trust proxy', 1);
 else if (/^\d+$/.test(process.env.TRUST_PROXY || '')) app.set('trust proxy', Number(process.env.TRUST_PROXY));
 const uploadRoot = path.resolve(process.env.UPLOAD_DIR || 'uploads');
 fs.mkdirSync(uploadRoot, { recursive: true });
-const sessionStore = new MySQLStore({ host: process.env.DB_HOST || '127.0.0.1', port: Number(process.env.DB_PORT || 3306), user: process.env.DB_USER || 'root', password: process.env.DB_PASSWORD || '', database: process.env.DB_NAME || 'campus_nest', clearExpired: true, checkExpirationInterval: 900000, expiration: 30 * 24 * 60 * 60 * 1000 });
+const sessionStore = new MySQLStore({ clearExpired: true, checkExpirationInterval: 900000, expiration: 30 * 24 * 60 * 60 * 1000 }, db);
 app.disable('x-powered-by');
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.json({ limit: '2mb' }));

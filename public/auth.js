@@ -196,9 +196,18 @@ function updateVerification(status) {
   document.querySelector('#phoneVerifiedState').textContent = phoneRequired && phoneVerified ? 'Phone number verified.' : '';
   const verified = emailVerified && (!phoneRequired || phoneVerified);
   document.querySelector('#verificationDone').classList.toggle('hidden', !verified);
+  const modes = status.delivery_modes || {};
+  const developmentDelivery = modes.email === 'development_terminal' || (phoneRequired && modes.phone === 'development_terminal');
+  const unconfigured = [];
+  if (!emailVerified && modes.email === 'unconfigured') unconfigured.push('email provider credentials');
+  if (phoneRequired && !phoneVerified && modes.phone === 'unconfigured') unconfigured.push('Twilio credentials');
   document.querySelector('#verificationIntro').textContent = verified
     ? 'Your account is verified. Sign in to continue.'
-    : 'Enter each code sent to your registered contact methods. Codes expire after ten minutes.';
+    : developmentDelivery
+      ? 'Development OTP mode is enabled: codes are printed in the server terminal and are not sent by email or SMS.'
+      : unconfigured.length
+        ? `Verification delivery is not configured for ${unconfigured.join(' and ')}. Add these settings to .env and restart the server, then request a new code.`
+        : 'Enter each code sent to your registered contact methods. Codes expire after ten minutes.';
 }
 
 async function loadVerificationStatus(pending) {

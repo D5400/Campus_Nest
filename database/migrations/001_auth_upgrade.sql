@@ -49,7 +49,7 @@ ALTER TABLE roommate_profiles
   ADD COLUMN IF NOT EXISTS created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP;
 
 ALTER TABLE institutions
-  MODIFY institution_type ENUM('university','technical_university','shs','tvet','tvET','nursing','teacher_training','college_of_education','other_tertiary','other') DEFAULT 'university';
+  MODIFY institution_type ENUM('university','technical_university','shs','tvet','nursing','teacher_training','college_of_education','other_tertiary','other') DEFAULT 'university';
 
 ALTER TABLE users
   ADD COLUMN student_category ENUM('university','technical_university','shs','nursing','college_of_education','tvet','other_tertiary') NULL AFTER institution_id,

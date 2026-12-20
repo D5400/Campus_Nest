@@ -50,11 +50,11 @@ To allow devices on the same Wi-Fi network, leave `HOST=0.0.0.0` in `.env`, star
 
 ## 3. Email and SMS verification configuration
 
-Email is sent through SMTP. Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` and `SMTP_FROM` in `.env`. Use the app password/API credential issued by your email provider; never commit `.env`.
+Email is sent through SMTP or the Resend API. For Resend, create an account, verify a sender domain, set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` and `RESEND_FROM` in `.env`. For SMTP, set `EMAIL_PROVIDER=smtp`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` and `SMTP_FROM`. Use credentials issued by your provider; never commit `.env`.
 
-SMS uses the Twilio Messages REST API and Node's built-in `fetch`. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM_NUMBER`. Phone numbers must be entered in international E.164 format, such as `+233201234567`. If no phone is supplied, email verification alone activates the account.
+SMS uses the Twilio Messages REST API and Node's built-in `fetch`. Set `SMS_ENABLED=true`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM_NUMBER` to require phone verification. With `SMS_ENABLED=false`, phone numbers are optional and only email is required. Phone numbers must be entered in international E.164 format, such as `+233201234567`.
 
-For local demonstrations without provider credentials, explicitly set `DEV_OTP_MODE=true` while `NODE_ENV=development`. The six-digit codes are printed to the local Node server terminal, never returned by the API. Do not enable this mode in production. Without development mode or provider configuration, registration remains pending and reports that code delivery failed; configure a provider and use the resend action.
+For local demonstrations without provider credentials, explicitly set `DEV_OTP_MODE=true` while `NODE_ENV=development`. The six-digit codes are printed to the local Node server terminal; they are not sent to email or phone and are never returned by the API. The verification page identifies this mode. To deliver real messages, configure the selected provider, set `DEV_OTP_MODE=false`, and restart the server. Do not send or commit provider credentials in chat or source control. Failed delivery attempts do not consume the resend cooldown, so you can retry after fixing the provider configuration.
 
 After configuration, start the app with `npm run dev`, open `http://localhost:3000`, register, enter the email code and (if provided) SMS code, then sign in. Registration does not sign the user in automatically. Login accepts either verified email or verified phone; “Remember me” extends the session to 30 days, otherwise it expires after four hours. Password reset uses a verified email or phone.
 
